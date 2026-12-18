@@ -1,0 +1,255 @@
+# ==================== 第一阶段：编译 Rust 后端 ====================
+FROM debian:11-slim AS rust-builder
+
+RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list && \
+    sed -i '/debian-security/d' /etc/apt/sources.list && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends ca-certificates && \
+    printf '%s\n' 'deb https://mirrors.aliyun.com/debian-archive/debian-security bullseye-security main' >> /etc/apt/sources.list && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl git ca-certificates pkg-config libssl-dev build-essential xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+# 配置 Cargo 使用国内镜像源
+RUN mkdir -p ~/.cargo && \
+    echo '[source.crates-io]' > ~/.cargo/config.toml && \
+    echo 'replace-with = "ustc"' >> ~/.cargo/config.toml && \
+    echo '' >> ~/.cargo/config.toml && \
+    echo '[source.ustc]' >> ~/.cargo/config.toml && \
+    echo 'registry = "sparse+https://mirrors.ustc.edu.cn/crates.io-index/"' >> ~/.cargo/config.toml && \
+    echo '' >> ~/.cargo/config.toml && \
+    echo '[net]' >> ~/.cargo/config.toml && \
+    echo 'git-fetch-with-cli = true' >> ~/.cargo/config.toml
+
+ENV RUSTUP_DIST_SERVER=https://mirrors.ustc.edu.cn/rust-static \
+    RUSTUP_UPDATE_ROOT=https://mirrors.ustc.edu.cn/rust-static/rustup
+
+RUN curl -fsSL https://mirrors.ustc.edu.cn/rust-static/rustup/dist/x86_64-unknown-linux-gnu/rustup-init -o /tmp/rustup-init && \
+    chmod +x /tmp/rustup-init && \
+     /tmp/rustup-init -y --default-toolchain=1.97 --profile=minimal && \
+     /root/.cargo/bin/rustup component add clippy rustfmt rust-docs --toolchain 1.97 && \
+    rm /tmp/rustup-init
+
+ENV PATH="/root/.cargo/bin:${PATH}"
+
+WORKDIR /build
+COPY src-agentgateway/ .
+
+# Build the frontend (ui/ -> ui/out). The Rust side embeds it with
+# include_dir!("$CARGO_MANIFEST_DIR/../../ui/out"), so ui/out must exist
+# before `cargo build --features ui`.
+ARG NPM_REGISTRY=https://registry.npmmirror.com
+RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
+    apt-get install -y --no-install-recommends nodejs && \
+    rm -rf /var/lib/apt/lists/* && \
+    npm config set registry ${NPM_REGISTRY} && \
+    cd /build/ui && npm ci && npm run build && \
+    test -d /build/ui/out && rm -rf /root/.npm
+
+# Injected from the VERSION file by build-agentgw.sh (--build-arg AGW_VERSION=...).
+ARG AGW_VERSION=2.0.0
+ENV AGENTGATEWAY_BUILD_buildVersion="${AGW_VERSION}"
+ENV AGENTGATEWAY_BUILD_buildGitRevision="unknown"
+ENV RUSTFLAGS="--cfg tokio_unstable"
+
+RUN cargo build --release --features ui
+
+# ==================== 第二阶段：构建Python依赖 ====================
+FROM debian:11-slim AS python-builder
+
+ARG PYPI_TIMEOUT=300
+ARG HTTP_PROXY
+ARG HTTPS_PROXY
+
+ENV http_proxy=$HTTP_PROXY \
+    https_proxy=$HTTPS_PROXY \
+    HTTP_PROXY=$HTTP_PROXY \
+    HTTPS_PROXY=$HTTPS_PROXY
+
+RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list && \
+    sed -i '/debian-security/d' /etc/apt/sources.list && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends ca-certificates && \
+    printf '%s\n' 'deb https://mirrors.aliyun.com/debian-archive/debian-security bullseye-security main' >> /etc/apt/sources.list && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    zlib1g-dev \
+    libncurses5-dev \
+    libgdbm-dev \
+    libnss3-dev \
+    libssl-dev \
+    libreadline-dev \
+    libffi-dev \
+    libsqlite3-dev \
+    libbz2-dev \
+    liblzma-dev \
+    tk-dev \
+    wget \
+    curl \
+    git \
+    make \
+    gcc \
+    vim \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /tmp
+COPY lib/Python-3.11.9.tgz .
+RUN tar -xzf Python-3.11.9.tgz && \
+    cd Python-3.11.9 && \
+    ./configure --prefix=/usr/local --enable-optimizations --enable-shared && \
+    make -j$(nproc) && \
+    make altinstall && \
+    rm -rf /tmp/Python-3.11.9*
+
+RUN ldconfig
+
+RUN mkdir -p /root/.pip \
+ && echo "[global]" > /root/.pip/pip.conf \
+ && echo "index-url = https://mirrors.aliyun.com/pypi/simple/" >> /root/.pip/pip.conf \
+ && echo "trusted-host = mirrors.aliyun.com" >> /root/.pip/pip.conf \
+ && echo "timeout = 300" >> /root/.pip/pip.conf
+
+RUN /usr/local/bin/python3.11 -m ensurepip --upgrade && \
+    /usr/local/bin/python3.11 -m pip install --upgrade --no-cache-dir pip setuptools wheel && \
+    ln -sf /usr/local/bin/python3.11 /usr/bin/python3 && \
+    ln -sf /usr/local/bin/pip3.11 /usr/bin/pip3
+
+COPY requirements.x86.txt /tmp/requirements.txt
+
+WORKDIR /tmp
+RUN echo "开始安装 Python 依赖..." && \
+    pip3 install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ -r /tmp/requirements.txt && \
+    find /usr/local/lib/python3.11/site-packages -name "*.pyc" -delete && \
+    find /usr/local/lib/python3.11/site-packages -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true && \
+    find /usr/local/lib/python3.11/site-packages -name "tests" -type d -exec rm -rf {} + 2>/dev/null || true && \
+    find /usr/local/lib/python3.11/site-packages -name "test" -type d -exec rm -rf {} + 2>/dev/null || true && \
+    rm -rf /root/.cache/pip
+
+# ==================== 第三阶段：最终运行镜像 ====================
+FROM debian:11-slim
+
+ARG HTTP_PROXY
+ARG HTTPS_PROXY
+
+ENV http_proxy=$HTTP_PROXY \
+    https_proxy=$HTTPS_PROXY \
+    HTTP_PROXY=$HTTP_PROXY \
+    HTTPS_PROXY=$HTTPS_PROXY
+
+RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list && \
+    sed -i '/debian-security/d' /etc/apt/sources.list && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends ca-certificates && \
+    printf '%s\n' 'deb https://mirrors.aliyun.com/debian-archive/debian-security bullseye-security main' >> /etc/apt/sources.list && \
+    rm -rf /var/lib/apt/lists/*
+
+# 安装 Nginx 和其他依赖
+RUN apt-get update && apt-get install -y --no-install-recommends \
+	libssl1.1 \
+	libsqlite3-0 \
+	ca-certificates \
+	curl \
+	jq \
+	mariadb-server \
+	mariadb-client \
+	procps \
+	net-tools \
+	nginx \
+	vim \
+	zstd \
+	&& apt-get clean \
+	&& rm -rf /var/lib/apt/lists/*
+
+ENV AGENTGW_HOME=/opt/agentgw \
+    PYTHONUNBUFFERED=1 \
+    LD_LIBRARY_PATH=/usr/local/lib \
+    PATH=/usr/local/bin:$PATH
+
+# 从 python-builder 复制 Python
+COPY --from=python-builder /usr/local/bin/python3.11 /usr/local/bin/
+COPY --from=python-builder /usr/local/bin/pip3.11 /usr/local/bin/
+COPY --from=python-builder /usr/local/lib/libpython3.11.so* /usr/local/lib/
+COPY --from=python-builder /usr/local/lib/python3.11 /usr/local/lib/python3.11/
+
+# 从 rust-builder 复制编译好的二进制
+COPY --from=rust-builder /build/target/release/agentgateway /app/lib/agentgateway/agentgateway-linux
+
+# ========== 添加配置文件 ==========
+RUN mkdir -p /app/lib/agentgateway
+COPY docker/config.yaml /app/lib/agentgateway/config.yaml
+
+# ========== 复制 Nginx 配置与前端静态资源 ==========
+COPY docker/nginx-default.conf /etc/nginx/sites-enabled/default
+# ui/out is generated in the rust-builder stage (npm run build), not taken
+# from the build context, so the source tree does not need to ship ui/out.
+COPY --from=rust-builder /build/ui/out/ /app/ui/
+
+# UI assets must be readable by the nginx worker (www-data), otherwise
+# /app/ui/index.html loads but /app/ui/assets/*.js|css returns 403 Forbidden.
+# a+rX: readable by everyone, exec bit kept on directories.
+RUN chmod -R a+rX /app/ui
+
+# 测试 Nginx 配置
+RUN nginx -t
+
+# 创建 Nginx 日志目录
+RUN mkdir -p /var/log/nginx && \
+    chown -R www-data:www-data /var/log/nginx
+
+RUN ln -sf /usr/local/bin/python3.11 /usr/bin/python3 && \
+    ln -sf /usr/local/bin/python3.11 /usr/bin/python && \
+    ln -sf /usr/local/bin/pip3.11 /usr/bin/pip3 && \
+    ln -sf /usr/local/bin/pip3.11 /usr/bin/pip && \
+    ldconfig && \
+    python3 --version && pip3 --version
+
+
+RUN pip3 install --no-cache-dir supervisor && \
+    ln -sf $(which supervisord) /usr/bin/supervisord && \
+    ln -sf $(which supervisorctl) /usr/bin/supervisorctl && \
+    mkdir -p /var/log/supervisor /var/run/supervisor
+
+WORKDIR /app
+
+COPY src/ /app/src/
+
+RUN chmod +x /app/lib/agentgateway/agentgateway-linux
+
+RUN mkdir -p /var/lib/mysql /var/log/mysql /var/run/mysqld && \
+	mkdir -p /var/log/supervisor /var/run/supervisor && \
+	mkdir -p /app/logs/mcp && \
+	mkdir -p /app/data && \
+	chmod 755 /var/log/supervisor /var/run/supervisor && \
+	chmod 755 /app/logs /app/logs/mcp /app/data && \
+	chmod 777 /var/run/mysqld
+
+# Copy supervisor config (nginx, mariadb, agentgateway, register, guard, llm-safety)
+
+COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+
+COPY docker/init-db.sh /docker-entrypoint-initdb.d/
+COPY docker/entrypoint.sh /entrypoint.sh
+
+RUN chmod +x /docker-entrypoint-initdb.d/init-db.sh /entrypoint.sh
+
+RUN apt-get clean && \
+    rm -rf /var/lib/apt/lists/* && \
+    rm -rf /var/cache/apt/* && \
+    rm -rf /usr/share/doc/* && \
+    rm -rf /usr/share/man/* && \
+    rm -rf /usr/share/locale/* && \
+    rm -rf /root/.cache
+
+ENV http_proxy="" \
+    https_proxy="" \
+    HTTP_PROXY="" \
+    HTTPS_PROXY=""
+
+# 只保留实际监听端口（MySQL 3306 / nginx 10001；其余服务走容器内网或 host 网络）
+EXPOSE 3306 10001
+
+ENTRYPOINT ["/entrypoint.sh"]

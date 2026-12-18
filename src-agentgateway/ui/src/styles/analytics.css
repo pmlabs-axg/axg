@@ -1,0 +1,273 @@
+.analytics-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}
+
+.multi-check {
+  position: relative;
+  display: grid;
+  min-width: 190px;
+  gap: 6px;
+}
+
+.multi-check>span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 560;
+  text-transform: uppercase;
+}
+
+.multi-check-trigger {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  justify-content: space-between;
+  min-height: 40px;
+  border-color: var(--line-strong);
+  background: var(--surface);
+  font-weight: 480;
+}
+
+.multi-check-trigger:hover {
+  background: var(--surface-2);
+}
+
+.multi-check-trigger.has-selection {
+  border-color: color-mix(in srgb, var(--primary) 34%, var(--line-strong));
+  background: color-mix(in srgb, var(--primary) 4%, var(--surface));
+  color: var(--text);
+}
+
+.multi-check-trigger-main {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.multi-check-trigger-main svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.multi-check-trigger-main span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.multi-check-trigger.has-selection .multi-check-trigger-main svg {
+  color: var(--primary);
+}
+
+.multi-check-count {
+  display: inline-flex;
+  height: 20px;
+  min-width: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 560;
+  padding: 0 7px;
+}
+
+.multi-check-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 50;
+  display: grid;
+  gap: 4px;
+  width: max(240px, 100%);
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-popover);
+  padding: 8px;
+}
+
+.multi-check:has(.multi-check-popover) {
+  z-index: 40;
+}
+
+.multi-check-option {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  min-height: 34px;
+  border-radius: 6px;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 0 10px;
+}
+
+.multi-check-option input[type="checkbox"] {
+  margin: 0;
+}
+
+.multi-check-option:hover {
+  background: var(--surface-2);
+}
+
+.multi-check-option.all {
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 6px 6px 0 0;
+  padding-bottom: 6px;
+  color: var(--muted);
+}
+
+.multi-check-option span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.analytics-chart-frame {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 8px;
+  width: 100%;
+  height: 360px;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 12px 12px 10px;
+}
+
+.analytics-chart-frame.compact {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.analytics-chart-frame.horizontal {
+  min-height: 180px;
+  max-height: 520px;
+}
+
+.analytics-chart-frame.breakdown {
+  padding: 18px 18px 14px;
+}
+
+.analytics-breakdown-chart {
+  min-width: 0;
+  min-height: 0;
+}
+
+.analytics-breakdown-axis-label {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 520;
+}
+
+.date-range-picker {
+  position: relative;
+}
+
+.date-range-trigger {
+  min-width: 172px;
+  justify-content: space-between;
+  font-weight: 560;
+}
+
+.date-range-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 35;
+  display: grid;
+  width: min(560px, calc(100vw - 40px));
+  grid-template-columns: 180px minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid rgba(35, 81, 127, 0.6);
+  border-radius: 4px;
+  background: rgba(10, 22, 53, 0.98);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.date-range-presets {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  border-right: 1px solid rgba(78, 178, 253, 0.2);
+  background: rgba(9, 38, 59, 0.35);
+  padding: 10px;
+}
+
+.date-range-presets button {
+  min-height: 34px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #88DDFF;
+  padding: 0 10px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.date-range-presets button:hover {
+  background: rgba(78, 178, 253, 0.12);
+  color: #22B9F3;
+}
+
+.date-range-presets button.active {
+  background: rgba(8, 177, 249, 0.18);
+  color: #00C5FF;
+}
+
+.date-range-custom {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+}
+
+.date-range-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.date-range-custom input:disabled {
+  color: rgba(136, 221, 255, 0.5);
+  background: rgba(9, 38, 59, 0.25);
+}
+
+.date-range-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border-top: 1px solid rgba(78, 178, 253, 0.2);
+  margin: 2px -16px -16px;
+  padding: 12px 16px;
+  color: rgba(226, 232, 240, 0.6);
+  font-size: 13px;
+}
+
+@media (max-width: 760px) {
+  .date-range-popover {
+    right: auto;
+    left: 0;
+    grid-template-columns: 1fr;
+  }
+
+  .date-range-presets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}

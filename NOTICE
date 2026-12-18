@@ -1,0 +1,16 @@
+AXG - Agent Exchange Gateway
+Copyright 2026 Purple Mountain Laboratories
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes software derived from AgentGateway:
+  AgentGateway (https://github.com/agentgateway/agentgateway)
+  Copyright 2017 Solo.io, Inc.
+  Licensed under the Apache License, Version 2.0.
+
+The modified AgentGateway source tree and its modification notice are located
+in the src-agentgateway/ directory; see src-agentgateway/LICENSE and
+src-agentgateway/NOTICE for details.
+
+Third-party components bundled with or required by this product are listed in
+THIRD_PARTY_NOTICES.md.

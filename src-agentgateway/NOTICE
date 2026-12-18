@@ -1,0 +1,169 @@
+AgentGateway (forked and modified)
+Copyright 2017 Solo.io, Inc.
+
+This directory contains software derived from the AgentGateway project:
+    https://github.com/agentgateway/agentgateway
+
+The upstream project is licensed under the Apache License, Version 2.0.
+A copy of the original license is preserved in the LICENSE file in this
+directory.
+
+Upstream baseline
+-----------------
+
+This fork is based on upstream AgentGateway v1.4.0.
+
+Modifications
+-------------
+
+All files remain covered by the Apache License, Version 2.0. The changes
+below are the result of a diff against the upstream v1.4.0 tree.
+
+Added files (129 total)
+~~~~~~~~~~~~~~~~~~~~~~~
+
+Rust (crates/agentgateway/src/):
+  - anp/mod.rs                              ANP protocol support
+  - protocol_converter/mod.rs               protocol conversion dispatcher
+  - protocol_converter/router.rs            protocol conversion routing
+  - protocol_converter/a2a_to_anp.rs        A2A -> ANP conversion
+  - protocol_converter/a2a_to_mcp.rs        A2A -> MCP conversion
+  - protocol_converter/mcp_to_a2a.rs        MCP -> A2A conversion
+  - protocol_converter/llm_client.rs        LLM client for conversion
+  - protocol_converter/model_registry.rs    model registry for conversion
+  - protocol_converter/runtime.rs           conversion runtime
+  - protocol_converter/key-1_private.pem    DID/ANP key material (see note)
+  - llm/policy/pii/cn_id_card_recognizer.rs  Chinese ID card PII recognizer
+
+Other Rust:
+  - crates/cel-fork/cel/README.md
+
+Front-end (ui/):
+  - ui/.env.local                           local dev env example
+  - ui/public/admin-schema.json
+  - ui/public/cel-schema.json
+  - ui/public/config-schema.json
+  - ui/public/agentManagement-title.svg
+  - ui/public/background.png
+  - ui/public/left_background.svg
+  - ui/public/right_background.svg
+  - ui/public/icons/delete.svg
+  - ui/public/icons/nav/*.svg
+  - ui/public/icons/overview/*.svg
+  - ui/public/icons/topology/*.svg
+  - ui/public/icons/topology/tool/*.svg
+  - ui/public/icons/topology/background.png
+  - ui/src/api/{agentApi,authApi,firstpageApi,guardApi,llmGuardApi,
+    mcpToolsApi,serfApi,topologyApi}.ts     new API clients
+  - ui/src/cel.d.ts
+  - ui/src/gateway-admin.d.ts
+  - ui/src/gateway-config.d.ts
+  - ui/src/components/AgentDetailCard.tsx
+  - ui/src/components/GatewayDomainConfig.tsx
+  - ui/src/components/authorization/{authorization-dialog,
+    resource-detail-list,resource-search-select,resource-tags,
+    resource-transfer-box}.tsx
+  - ui/src/components/common/app-dialog.tsx
+  - ui/src/components/ui/{alert,badge,button,card,checkbox,dialog,
+    dropdown-menu,input,label,popover,select,table,tabs,tooltip}.tsx
+  - ui/src/lib/{i18n,utils}.ts
+  - ui/src/pages/{AgentManagement,AuthorizationPage,ConfigurePage,
+    LlmGuardPanel,McpTools,SecurityPage,TopologyPage}.tsx
+  - ui/src/pages/overview/{OverviewDashboard.tsx,overview.css}
+  - ui/src/{reservedPorts,useGatewayDomain,useMcpTools}.ts
+
+Root:
+  - NOTICE                                  this file
+
+Modified files (102 total)
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Rust workspace / crates:
+  - Cargo.toml                               added k256 and sec1 workspace dependencies;
+                                             added "stream" feature to reqwest
+  - Cargo.lock
+  - crates/agentgateway/Cargo.toml           added k256 and sec1 crates (ANP/DID)
+  - crates/agentgateway/src/a2a/mod.rs
+  - crates/agentgateway/src/cel/types.rs
+  - crates/agentgateway/src/config.rs
+  - crates/agentgateway/src/config_store.rs
+  - crates/agentgateway/src/lib.rs
+  - crates/agentgateway/src/llm/policy/mod.rs
+  - crates/agentgateway/src/llm/policy/pii/mod.rs
+  - crates/agentgateway/src/llm/policy/pii/pattern_recognizer.rs
+  - crates/agentgateway/src/llm/policy/pii/phone_recognizer.rs
+  - crates/agentgateway/src/llm/policy/pii/tests.rs
+  - crates/agentgateway/src/llm/policy/streaming_guardrails.rs
+  - crates/agentgateway/src/mcp/upstream/openapi/mod.rs
+  - crates/agentgateway/src/proxy/gateway.rs
+  - crates/agentgateway/src/proxy/httpproxy.rs
+  - crates/agentgateway/src/state_manager.rs
+  - crates/agentgateway/src/store/binds.rs
+  - crates/agentgateway/src/types/agent.rs
+  - crates/agentgateway/src/types/agent_xds.rs
+  - crates/agentgateway/src/types/local.rs
+  - crates/agentgateway/src/types/local_tests.rs
+  - crates/agentgateway/src/ui.rs
+  - crates/llm/src/lib.rs
+  - crates/llm/src/types/completions.rs
+  - crates/llm/src/types/messages.rs
+  - crates/llm/src/types/mod.rs
+  - crates/llm/src/types/responses.rs
+
+Protobuf / schema:
+  - crates/protos/proto/resource.proto
+  - api/resource.pb.go
+  - schema/config.json
+  - schema/config.md
+
+Controller / helm CRDs:
+  - controller/api/v1alpha1/agentgateway/ai_policy.go
+  - controller/pkg/agentgateway/plugins/ai_policies.go
+  - controller/install/helm/agentgateway-crds/templates/
+    agentgateway.dev_agentgatewaybackends.yaml
+  - controller/install/helm/agentgateway-crds/templates/
+    agentgateway.dev_agentgatewaymodels.yaml
+  - controller/install/helm/agentgateway-crds/templates/
+    agentgateway.dev_agentgatewaypolicies.yaml
+
+Front-end (ui/):
+  - ui/index.html, ui/package.json, ui/package-lock.json,
+    ui/vite.config.ts
+  - ui/public/logo.svg
+  - ui/src/api.ts, ui/src/api/logsApi.ts, ui/src/basePath.ts
+  - ui/src/claudeSubscription.ts, ui/src/credentialDisplay.ts
+  - ui/src/main.tsx, ui/src/styles.css, ui/src/styles/analytics.css
+  - ui/src/components/{ConfigDiffDrawer,DateRangePicker,GatewayBindingEditor,
+    Primitives,RawConfigEditor,SchemaHelpPanel,Shell}.tsx
+  - ui/src/pages/{Cel,ClientSetup,Costs,GetStarted,Guardrails,Home,Keys,
+    Logs,McpPlayground,McpServers,Models,Playground,Policies,Providers,
+    RawConfig,RawSettings,TrafficGateways,TrafficRoutes}.tsx
+  - ui/src/pages/analytics/AnalyticsCharts.tsx
+  - ui/src/pages/models/{LlmSettingsDrawer,ModelMatchesEditor,
+    ModelPolicyEditors,ProviderConfigEditor}.tsx
+  - ui/src/pages/traffic/{TrafficConfigDumpPanel,TrafficPolicySection}.tsx
+  - ui/src/policies/** (all policy editors and registry)
+
+Deleted files (10 total)
+~~~~~~~~~~~~~~~~~~~~~~~~
+  - .githooks/prepare-commit-msg
+  - .github/dependabot.yml
+  - .github/vex/openvex.json
+  - .github/workflows/{cache-e2e,cache-lint,cache-test,debug_cache.yml,
+    nightly.yml,pull_request.yml,release.yml}
+
+Note on key material
+--------------------
+
+crates/agentgateway/src/protocol_converter/key-1_private.pem is embedded
+via include_bytes! and is part of the protocol conversion feature. Verify
+this is test-only key material before distributing.
+
+License
+-------
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the LICENSE file in this directory for the specific language
+governing permissions and limitations under the License.

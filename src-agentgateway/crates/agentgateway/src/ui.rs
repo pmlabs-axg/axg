@@ -1,0 +1,920 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use agent_core::version::BuildInfo;
+use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::http::{StatusCode, Uri};
+use axum::response::sse::Event;
+use axum::response::{IntoResponse, Redirect, Response, Sse};
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use chrono::Utc;
+use include_dir::Dir;
+#[cfg(feature = "ui")]
+use include_dir::include_dir;
+use serde::{Serialize, Serializer};
+use serde_json::Value;
+use tokio::sync::mpsc;
+use tokio_stream::wrappers::ReceiverStream;
+use tower::ServiceExt;
+use tower_serve_static::ServeDir;
+
+use crate::cel::{self, ExecutorSerde};
+use crate::config_store::{
+	ConfigResource, ConfigResourceError, ConfigResourceKind, ConfigResourceStore,
+	ConfigResourceUpsertRequest, ConfigResourcesResponse, PreparedResource,
+};
+use crate::llm::cost::ModelCatalog;
+use crate::{Config, ConfigSource, ConfigStoreMode, yamlviajson};
+
+const BASE_COSTS_FILE: &str = "base-costs.json";
+const CONFIG_SCHEMA_HEADER: &str =
+	"# yaml-language-server: $schema=https://agentgateway.dev/schema/config\n";
+
+#[derive(Clone, Debug)]
+struct App {
+	state: Arc<Config>,
+	config_resource_store: Option<ConfigResourceStore>,
+	resource_manager: crate::resource_manager::ResourceManager,
+	model_catalog: Arc<ModelCatalog>,
+}
+
+impl App {
+	pub fn cfg(&self) -> Result<ConfigSource, ErrorResponse> {
+		self
+			.state
+			.xds
+			.local_config
+			.clone()
+			.ok_or(ErrorResponse::String("local config not setup".to_string()))
+	}
+
+	fn config_resource_store(&self) -> Result<ConfigResourceStore, ErrorResponse> {
+		if self.state.storage.mode != ConfigStoreMode::Hybrid {
+			return Err(ErrorResponse::Status(
+				StatusCode::FORBIDDEN,
+				"config resource APIs require config.storage.mode=hybrid".to_string(),
+			));
+		}
+		self
+			.config_resource_store
+			.clone()
+			.ok_or_else(|| ErrorResponse::String("config resource store was not initialized".to_string()))
+	}
+}
+
+#[cfg(feature = "ui")]
+static ASSETS_DIR: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../ui/out");
+
+#[cfg(not(feature = "ui"))]
+static ASSETS_DIR: Dir<'static> = Dir::new("", &[]);
+
+pub fn router(
+	cfg: Arc<Config>,
+	model_catalog: Arc<ModelCatalog>,
+	config_resource_store: Option<ConfigResourceStore>,
+	resource_manager: crate::resource_manager::ResourceManager,
+) -> Router {
+	let ui_service = tower::service_fn(move |req| serve_ui_asset(req, &ASSETS_DIR));
+	Router::new()
+		// Redirect to the UI
+		.route("/api/runtime", get(get_runtime))
+		.route("/api/config", get(get_config).post(write_config))
+		.route("/api/config/effective", get(get_effective_config))
+		.route("/api/config/resources", get(list_config_resources))
+		.route(
+			"/api/config/resources/{kind}",
+			get(list_config_resources_by_kind).put(upsert_config_resources_by_kind),
+		)
+		.route(
+			"/api/config/resources/{kind}/{id}",
+			put(update_config_resource).delete(delete_config_resource),
+		)
+		// Legacy path
+		.route("/cel", axum::routing::post(handle_cel))
+		.route("/api/cel", axum::routing::post(handle_cel))
+		.route("/api/logs/search", post(search_logs))
+		.route("/api/logs/get", post(get_log))
+		.route("/api/logs/tail", post(tail_logs))
+		.route("/api/logs/analytics/summary", post(analytics_summary))
+		.route("/api/costs/models", get(cost_models))
+		.route("/api/costs/refresh-base", post(refresh_base_costs))
+		.nest_service("/ui", ui_service)
+		.route("/", get(|| async { Redirect::permanent("/ui") }))
+		// 允许保存含大量智能体/路由的完整配置（默认 2MB 不够，放宽到 20MB）
+		.layer(DefaultBodyLimit::max(20 * 1024 * 1024))
+		.with_state(App {
+			state: cfg.clone(),
+			config_resource_store,
+			resource_manager,
+			model_catalog,
+		})
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RuntimeInfo {
+	build: RuntimeBuildInfo,
+	ui: RuntimeUiInfo,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RuntimeBuildInfo {
+	version: &'static str,
+	git_revision: &'static str,
+	rust_version: &'static str,
+	build_profile: &'static str,
+	build_target: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RuntimeUiInfo {
+	gateway_mode: GatewayRuntimeMode,
+	config_store_mode: ConfigStoreMode,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+enum GatewayRuntimeMode {
+	Standalone,
+	Xds,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UiConfigResource {
+	kind: ConfigResourceKind,
+	id: String,
+	value: Value,
+	#[serde(skip_serializing_if = "Option::is_none")]
+	revision: Option<i64>,
+	#[serde(skip_serializing_if = "Option::is_none")]
+	created_at: Option<chrono::DateTime<Utc>>,
+	#[serde(skip_serializing_if = "Option::is_none")]
+	updated_at: Option<chrono::DateTime<Utc>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UiConfigResourcesResponse {
+	resources: Vec<UiConfigResource>,
+}
+
+impl From<ConfigResource> for UiConfigResource {
+	fn from(resource: ConfigResource) -> Self {
+		Self {
+			kind: resource.kind,
+			id: resource.id,
+			value: resource.value,
+			revision: Some(resource.revision),
+			created_at: Some(resource.created_at),
+			updated_at: Some(resource.updated_at),
+		}
+	}
+}
+
+impl From<PreparedResource> for UiConfigResource {
+	fn from(resource: PreparedResource) -> Self {
+		Self {
+			kind: resource.kind,
+			id: resource.id,
+			value: resource.value,
+			revision: None,
+			created_at: None,
+			updated_at: None,
+		}
+	}
+}
+
+impl From<ConfigResourcesResponse> for UiConfigResourcesResponse {
+	fn from(response: ConfigResourcesResponse) -> Self {
+		Self {
+			resources: response
+				.resources
+				.into_iter()
+				.map(UiConfigResource::from)
+				.collect(),
+		}
+	}
+}
+
+async fn get_runtime(State(app): State<App>) -> Json<RuntimeInfo> {
+	let build = BuildInfo::new();
+	Json(RuntimeInfo {
+		build: RuntimeBuildInfo {
+			version: build.version,
+			git_revision: build.git_revision,
+			rust_version: build.rust_version,
+			build_profile: build.build_profile,
+			build_target: build.build_target,
+		},
+		ui: RuntimeUiInfo {
+			gateway_mode: if app.state.xds.address.is_some() {
+				GatewayRuntimeMode::Xds
+			} else {
+				GatewayRuntimeMode::Standalone
+			},
+			config_store_mode: app.state.storage.mode,
+		},
+	})
+}
+
+async fn serve_ui_asset(
+	req: http::Request<axum::body::Body>,
+	assets: &'static Dir<'static>,
+) -> Result<Response, std::convert::Infallible> {
+	let req = if should_serve_ui_index(req.uri().path()) {
+		request_with_path(req, "/index.html")
+	} else {
+		req
+	};
+	ServeDir::new(assets)
+		.oneshot(req)
+		.await
+		.map(|response| response.map(axum::body::Body::new))
+}
+
+fn should_serve_ui_index(path: &str) -> bool {
+	let path = path.trim_start_matches('/');
+	path.is_empty() || (!path.starts_with("assets/") && !path.contains('.'))
+}
+
+fn request_with_path<B>(mut req: http::Request<B>, path: &str) -> http::Request<B> {
+	let mut parts = req.uri().clone().into_parts();
+	parts.path_and_query = Some(match req.uri().query() {
+		Some(query) => format!("{path}?{query}").parse().expect("valid UI path"),
+		None => path.parse().expect("valid UI path"),
+	});
+	*req.uri_mut() = Uri::from_parts(parts).expect("valid UI uri");
+	req
+}
+
+#[derive(Debug, thiserror::Error)]
+enum ErrorResponse {
+	#[error("{0}")]
+	String(String),
+	#[error("{1}")]
+	Status(StatusCode, String),
+	#[error("{0}")]
+	Anyhow(#[from] anyhow::Error),
+}
+
+impl Serialize for ErrorResponse {
+	fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+	where
+		S: Serializer,
+	{
+		self.to_string().serialize(serializer)
+	}
+}
+
+impl IntoResponse for ErrorResponse {
+	fn into_response(self) -> Response {
+		let status = match &self {
+			Self::Status(status, _) => *status,
+			Self::String(_) | Self::Anyhow(_) => StatusCode::INTERNAL_SERVER_ERROR,
+		};
+		(status, Json(self)).into_response()
+	}
+}
+
+async fn get_config(State(app): State<App>) -> Result<Json<Value>, ErrorResponse> {
+	Ok(Json(read_file_config(&app).await?))
+}
+
+async fn get_effective_config(State(app): State<App>) -> Result<Json<Value>, ErrorResponse> {
+	let base = app.cfg()?.read_to_string().await?;
+	let config = if app.state.storage.mode == ConfigStoreMode::Hybrid {
+		let resources = app
+			.config_resource_store()?
+			.list(None)
+			.await
+			.map_err(resource_api_error)?;
+		crate::config_store::materialize_config(&base, &resources).map_err(resource_api_error)?
+	} else {
+		base
+	};
+	let value = yamlviajson::from_str(&config).map_err(ErrorResponse::Anyhow)?;
+	Ok(Json(value))
+}
+
+async fn write_config(
+	State(app): State<App>,
+	Json(config_json): Json<Value>,
+) -> Result<Json<Value>, ErrorResponse> {
+	persist_file_config(&app, &config_json).await?;
+	Ok(Json(
+		serde_json::json!({"status": "success", "message": "Configuration written successfully"}),
+	))
+}
+
+async fn persist_file_config(app: &App, config_json: &Value) -> Result<(), ErrorResponse> {
+	let config_source = app.cfg()?;
+
+	let file_path = match &config_source {
+		ConfigSource::File(path) => path,
+		ConfigSource::Static(_) => {
+			return Err(ErrorResponse::String(
+				"Cannot write to static config".to_string(),
+			));
+		},
+	};
+	let yaml_content = yamlviajson::to_string(&config_json).map_err(ErrorResponse::Anyhow)?;
+	let yaml_file_content = format!("{CONFIG_SCHEMA_HEADER}{yaml_content}");
+
+	let resources =
+		crate::resource_manager::ResourceFetcher::cached_or_direct(app.resource_manager.clone());
+	if let Err(e) = Box::pin(crate::types::local::NormalizedLocalConfig::from(
+		&app.state,
+		&resources,
+		app.state.gateway(),
+		yaml_content.as_str(),
+	))
+	.await
+	{
+		return Err(ErrorResponse::String(e.to_string()));
+	}
+
+	// Write the YAML content to the file
+	fs_err::tokio::write(file_path, yaml_file_content)
+		.await
+		.map_err(|e| ErrorResponse::Anyhow(e.into()))?;
+	Ok(())
+}
+
+async fn list_config_resources(
+	State(app): State<App>,
+) -> Result<Json<UiConfigResourcesResponse>, ErrorResponse> {
+	list_stored_config_resources(&app, None).await.map(Json)
+}
+
+async fn list_config_resources_by_kind(
+	State(app): State<App>,
+	Path(kind): Path<String>,
+) -> Result<Json<UiConfigResourcesResponse>, ErrorResponse> {
+	let kind = kind
+		.parse::<ConfigResourceKind>()
+		.map_err(resource_api_error)?;
+	list_stored_config_resources(&app, Some(kind))
+		.await
+		.map(Json)
+}
+
+async fn list_stored_config_resources(
+	app: &App,
+	kind: Option<ConfigResourceKind>,
+) -> Result<UiConfigResourcesResponse, ErrorResponse> {
+	if app.state.storage.mode != ConfigStoreMode::Hybrid {
+		return Ok(UiConfigResourcesResponse {
+			resources: Vec::new(),
+		});
+	}
+	let resources = app
+		.config_resource_store()?
+		.list(kind)
+		.await
+		.map_err(resource_api_error)?;
+	Ok(ConfigResourcesResponse { resources }.into())
+}
+
+async fn read_file_config(app: &App) -> Result<Value, ErrorResponse> {
+	let config = app.cfg()?.read_to_string().await?;
+	yamlviajson::from_str(&config).map_err(ErrorResponse::Anyhow)
+}
+
+async fn upsert_config_resources_by_kind(
+	State(app): State<App>,
+	Path(kind): Path<String>,
+	Json(request): Json<ConfigResourceUpsertRequest>,
+) -> Result<Json<UiConfigResourcesResponse>, ErrorResponse> {
+	let kind = kind
+		.parse::<ConfigResourceKind>()
+		.map_err(resource_api_error)?;
+	upsert_config_resources(&app, kind, request).await.map(Json)
+}
+
+async fn upsert_config_resources(
+	app: &App,
+	kind: ConfigResourceKind,
+	mut request: ConfigResourceUpsertRequest,
+) -> Result<UiConfigResourcesResponse, ErrorResponse> {
+	if app.state.storage.mode == ConfigStoreMode::Hybrid && kind == ConfigResourceKind::McpSettings {
+		let file_config = read_file_config(app).await?;
+		for resource in &mut request.resources {
+			remove_file_owned_mcp_settings(&file_config, &mut resource.value)?;
+		}
+	}
+	let prepared =
+		crate::config_store::prepare_resources(kind, request).map_err(resource_api_error)?;
+	if app.state.storage.mode == ConfigStoreMode::File {
+		let mut config = read_file_config(app).await?;
+		for resource in &prepared {
+			crate::config_store::upsert_file_config_resource(&mut config, resource, None)
+				.map_err(resource_api_error)?;
+		}
+		persist_file_config(app, &config).await?;
+		if kind == ConfigResourceKind::ModelCatalog {
+			reload_file_model_catalog(app, &config).await?;
+		}
+		return Ok(UiConfigResourcesResponse {
+			resources: prepared.into_iter().map(UiConfigResource::from).collect(),
+		});
+	}
+
+	let store = app.config_resource_store()?;
+	let resources = store.list(None).await.map_err(resource_api_error)?;
+	let candidate =
+		crate::config_store::apply_prepared_upsert(resources, &prepared).map_err(resource_api_error)?;
+	validate_materialized_config(app, &candidate).await?;
+	let response = store
+		.upsert_prepared(prepared)
+		.await
+		.map_err(resource_api_error)?;
+	if kind == ConfigResourceKind::ModelCatalog {
+		reload_model_catalog(app, &candidate).await?;
+	}
+	Ok(response.into())
+}
+
+async fn update_config_resource(
+	State(app): State<App>,
+	Path((kind, id)): Path<(String, String)>,
+	Json(mut resource): Json<crate::config_store::ConfigResourceUpsert>,
+) -> Result<Json<UiConfigResourcesResponse>, ErrorResponse> {
+	let kind = kind
+		.parse::<ConfigResourceKind>()
+		.map_err(resource_api_error)?;
+	if app.state.storage.mode == ConfigStoreMode::Hybrid && kind == ConfigResourceKind::McpSettings {
+		remove_file_owned_mcp_settings(&read_file_config(&app).await?, &mut resource.value)?;
+	}
+	let stored_resources = if app.state.storage.mode == ConfigStoreMode::Hybrid {
+		Some(
+			app
+				.config_resource_store()?
+				.list(None)
+				.await
+				.map_err(resource_api_error)?,
+		)
+	} else {
+		None
+	};
+	let prepared = match kind {
+		ConfigResourceKind::LlmApiKey => {
+			if app.state.storage.mode == ConfigStoreMode::Hybrid
+				&& !stored_resources.as_ref().is_some_and(|resources| {
+					resources
+						.iter()
+						.any(|resource| resource.kind == kind && resource.id == id)
+				}) {
+				return Err(resource_api_error(ConfigResourceError::NotFound(format!(
+					"config resource not found: {kind}/{id}"
+				))));
+			}
+			vec![if app.state.storage.mode == ConfigStoreMode::File {
+				crate::config_store::prepare_file_api_key_update(id.clone(), resource.value)
+					.map_err(resource_api_error)?
+			} else {
+				crate::config_store::prepare_api_key_update(id.clone(), resource.value)
+					.map_err(resource_api_error)?
+			}]
+		},
+		ConfigResourceKind::LlmPolicy
+		| ConfigResourceKind::McpPolicy
+		| ConfigResourceKind::UiPolicy => vec![
+			crate::config_store::prepare_policy_upsert(kind, id.clone(), resource.value)
+				.map_err(resource_api_error)?,
+		],
+		_ => {
+			vec![crate::config_store::prepare_resource(kind, resource.value).map_err(resource_api_error)?]
+		},
+	};
+	if app.state.storage.mode == ConfigStoreMode::File {
+		let mut config = read_file_config(&app).await?;
+		for resource in &prepared {
+			crate::config_store::upsert_file_config_resource(&mut config, resource, Some(id.as_str()))
+				.map_err(resource_api_error)?;
+		}
+		persist_file_config(&app, &config).await?;
+		if kind == ConfigResourceKind::ModelCatalog {
+			reload_file_model_catalog(&app, &config).await?;
+		}
+		return Ok(Json(UiConfigResourcesResponse {
+			resources: prepared.into_iter().map(UiConfigResource::from).collect(),
+		}));
+	}
+
+	let store = app.config_resource_store()?;
+	let resources = stored_resources.expect("hybrid mode loads stored resources");
+	let exists = resources
+		.iter()
+		.any(|resource| resource.kind == kind && resource.id == id);
+	let is_policy = matches!(
+		kind,
+		ConfigResourceKind::LlmPolicy | ConfigResourceKind::McpPolicy | ConfigResourceKind::UiPolicy
+	);
+	if !exists && !is_policy {
+		return Err(resource_api_error(ConfigResourceError::Conflict(format!(
+			"file-owned config resource cannot be updated in hybrid mode: {kind}/{id}"
+		))));
+	}
+	let renamed = prepared.first().is_some_and(|resource| resource.id != id);
+	let candidate = if renamed {
+		crate::config_store::apply_delete(resources.clone(), kind, &id)
+	} else {
+		resources
+	};
+	let candidate =
+		crate::config_store::apply_prepared_upsert(candidate, &prepared).map_err(resource_api_error)?;
+	validate_materialized_config(&app, &candidate).await?;
+	let response = if renamed {
+		store
+			.rename_prepared(
+				kind,
+				&id,
+				prepared
+					.into_iter()
+					.next()
+					.expect("item updates prepare exactly one resource"),
+			)
+			.await
+			.map_err(resource_api_error)?
+	} else {
+		store
+			.upsert_prepared(prepared)
+			.await
+			.map_err(resource_api_error)?
+	};
+	Ok(Json(response.into()))
+}
+
+fn remove_file_owned_mcp_settings(
+	file_config: &Value,
+	value: &mut Value,
+) -> Result<(), ErrorResponse> {
+	let value = value.as_object_mut().ok_or_else(|| {
+		resource_api_error(ConfigResourceError::InvalidRequest(
+			"mcp.settings/default must be an object".to_string(),
+		))
+	})?;
+	let file_mcp = file_config.get("mcp").and_then(Value::as_object);
+	for field in crate::config_store::MCP_SETTINGS_FIELDS {
+		let Some(file_value) = file_mcp.and_then(|mcp| mcp.get(field)) else {
+			continue;
+		};
+		if value.get(field).is_some_and(|value| value != file_value) {
+			return Err(resource_api_error(ConfigResourceError::Conflict(format!(
+				"file-owned mcp.settings/default field cannot be updated in hybrid mode: {field}"
+			))));
+		}
+		value.remove(field);
+	}
+	Ok(())
+}
+
+async fn delete_config_resource(
+	State(app): State<App>,
+	Path((kind, id)): Path<(String, String)>,
+) -> Result<Json<Value>, ErrorResponse> {
+	let kind = kind
+		.parse::<ConfigResourceKind>()
+		.map_err(resource_api_error)?;
+	if app.state.storage.mode == ConfigStoreMode::File {
+		let mut config = read_file_config(&app).await?;
+		if !crate::config_store::delete_file_config_resource(&mut config, kind, &id)
+			.map_err(resource_api_error)?
+		{
+			return Err(resource_api_error(ConfigResourceError::NotFound(format!(
+				"config resource not found: {kind}/{id}"
+			))));
+		}
+		persist_file_config(&app, &config).await?;
+		if kind == ConfigResourceKind::ModelCatalog {
+			reload_file_model_catalog(&app, &config).await?;
+		}
+		return Ok(Json(
+			serde_json::json!({"status": "success", "message": "Configuration resource deleted successfully"}),
+		));
+	}
+
+	let store = app.config_resource_store()?;
+	let resources = store.list(None).await.map_err(resource_api_error)?;
+	if !resources
+		.iter()
+		.any(|resource| resource.kind == kind && resource.id == id)
+	{
+		return Err(resource_api_error(ConfigResourceError::NotFound(format!(
+			"config resource not found: {kind}/{id}"
+		))));
+	}
+	let candidate = crate::config_store::apply_delete(resources, kind, &id);
+	validate_materialized_config(&app, &candidate).await?;
+	store.delete(kind, &id).await.map_err(resource_api_error)?;
+	if kind == ConfigResourceKind::ModelCatalog {
+		reload_model_catalog(&app, &candidate).await?;
+	}
+	Ok(Json(
+		serde_json::json!({"status": "success", "message": "Configuration resource deleted successfully"}),
+	))
+}
+
+async fn reload_model_catalog(
+	app: &App,
+	resources: &[crate::config_store::ConfigResource],
+) -> Result<(), ErrorResponse> {
+	let mut sources =
+		crate::config_store::model_catalog_sources(resources).map_err(resource_api_error)?;
+	sources.extend(app.state.model_catalog.sources.clone());
+	app
+		.model_catalog
+		.replace_sources(sources)
+		.await
+		.map_err(resource_api_error)
+}
+
+async fn reload_file_model_catalog(app: &App, config: &Value) -> Result<(), ErrorResponse> {
+	let sources = config
+		.pointer("/config/modelCatalog")
+		.cloned()
+		.map(serde_json::from_value)
+		.transpose()
+		.map_err(|err| resource_api_error(anyhow::Error::from(err)))?
+		.unwrap_or_default();
+	app
+		.model_catalog
+		.replace_sources(sources)
+		.await
+		.map_err(resource_api_error)
+}
+
+async fn validate_materialized_config(
+	app: &App,
+	resources: &[crate::config_store::ConfigResource],
+) -> Result<(), ErrorResponse> {
+	let base = app.cfg()?.read_to_string().await?;
+	let config_content = crate::config_store::materialize_config(base.as_str(), resources)
+		.map_err(resource_api_error)?;
+	let resources =
+		crate::resource_manager::ResourceFetcher::cached_or_direct(app.resource_manager.clone());
+	crate::types::local::NormalizedLocalConfig::from(
+		&app.state,
+		&resources,
+		app.state.gateway(),
+		config_content.as_str(),
+	)
+	.await
+	.map_err(|err| ErrorResponse::Status(StatusCode::UNPROCESSABLE_ENTITY, err.to_string()))?;
+	Ok(())
+}
+
+fn resource_api_error(err: impl Into<anyhow::Error>) -> ErrorResponse {
+	let err = err.into();
+	let message = err.to_string();
+	let status = match err.downcast_ref::<ConfigResourceError>() {
+		Some(ConfigResourceError::InvalidRequest(_)) => StatusCode::BAD_REQUEST,
+		Some(ConfigResourceError::Conflict(_)) => StatusCode::CONFLICT,
+		Some(ConfigResourceError::NotFound(_)) => StatusCode::NOT_FOUND,
+		None => StatusCode::INTERNAL_SERVER_ERROR,
+	};
+	ErrorResponse::Status(status, message)
+}
+
+async fn refresh_base_costs(State(app): State<App>) -> Result<Json<Value>, ErrorResponse> {
+	let configured_file = app.state.model_catalog.sources.iter().find_map(|source| {
+		if let crate::ModelCatalogSource::File { file } = source {
+			Some(file)
+		} else {
+			None
+		}
+	});
+	if configured_file.is_none() && app.state.storage.mode == ConfigStoreMode::Hybrid {
+		let refreshed = crate::llm::cost::refresh::fetch_models_dev_base_catalog().await?;
+		let resources = app
+			.config_resource_store()?
+			.list(None)
+			.await
+			.map_err(resource_api_error)?;
+		let mut value = resources
+			.iter()
+			.find(|resource| resource.kind == ConfigResourceKind::ModelCatalog)
+			.map(|resource| resource.value.clone())
+			.unwrap_or_else(|| serde_json::json!({}));
+		let object = value.as_object_mut().ok_or_else(|| {
+			resource_api_error(anyhow::anyhow!("modelCatalog resource must be an object"))
+		})?;
+		object.insert(
+			"base".to_string(),
+			serde_json::to_value(&refreshed.catalog).map_err(|err| ErrorResponse::Anyhow(err.into()))?,
+		);
+		upsert_config_resources(
+			&app,
+			ConfigResourceKind::ModelCatalog,
+			ConfigResourceUpsertRequest {
+				resources: vec![crate::config_store::ConfigResourceUpsert { value }],
+			},
+		)
+		.await?;
+		return serde_json::to_value(refreshed)
+			.map(Json)
+			.map_err(|err| ErrorResponse::Anyhow(err.into()));
+	}
+	let base_costs_file = if let Some(file) = configured_file {
+		file.clone()
+	} else {
+		let config_source = app.cfg()?;
+		let file_path = match &config_source {
+			ConfigSource::File(path) => path,
+			ConfigSource::Static(_) => {
+				return Err(ErrorResponse::String(
+					"Cannot refresh base costs for static config".to_string(),
+				));
+			},
+		};
+		let dir = file_path.parent().ok_or_else(|| {
+			ErrorResponse::String(format!(
+				"config file has no parent: {}",
+				file_path.display()
+			))
+		})?;
+		dir.join(BASE_COSTS_FILE)
+	};
+
+	let refreshed = crate::llm::cost::refresh::refresh_models_dev_base_catalog(
+		&base_costs_file,
+		app.model_catalog.as_ref(),
+	)
+	.await?;
+
+	let mut response =
+		serde_json::to_value(refreshed).map_err(|e| ErrorResponse::Anyhow(e.into()))?;
+	if configured_file.is_none()
+		&& let Value::Object(fields) = &mut response
+	{
+		fields.insert(
+			"file".to_string(),
+			Value::String(base_costs_file.to_string_lossy().to_string()),
+		);
+	}
+	Ok(Json(response))
+}
+
+async fn cost_models(
+	State(app): State<App>,
+) -> Result<Json<crate::llm::cost::ModelCatalogModels>, ErrorResponse> {
+	Ok(Json(app.model_catalog.list_models()))
+}
+
+#[derive(serde::Deserialize)]
+struct CelRequest {
+	expression: String,
+	#[serde(default)]
+	data: Option<serde_json::Value>,
+}
+
+#[derive(serde::Serialize)]
+struct CelResponse {
+	result: Option<serde_json::Value>,
+	error: Option<String>,
+}
+
+async fn handle_cel(Json(request): Json<CelRequest>) -> Response {
+	// Compile the expression
+	let expression = match cel::Expression::new_strict(&request.expression) {
+		Ok(expr) => expr,
+		Err(e) => {
+			let resp = CelResponse {
+				result: None,
+				error: Some(format!("Failed to compile expression: {}", e)),
+			};
+			return (StatusCode::BAD_REQUEST, Json(resp)).into_response();
+		},
+	};
+
+	// Deserialize the input data or use empty data if not provided
+	let executor_serde: ExecutorSerde = match request.data {
+		Some(data) => match serde_json::from_value(data) {
+			Ok(serde) => serde,
+			Err(e) => {
+				let resp = CelResponse {
+					result: None,
+					error: Some(format!("Failed to parse input data: {}", e)),
+				};
+				return (StatusCode::BAD_REQUEST, Json(resp)).into_response();
+			},
+		},
+		_ => ExecutorSerde::default(),
+	};
+
+	// Create the executor and evaluate the expression
+	let executor = executor_serde.as_executor();
+	let resp = match executor.eval(&expression) {
+		Ok(value) => match value.json() {
+			Ok(json) => CelResponse {
+				result: Some(json),
+				error: None,
+			},
+			Err(e) => CelResponse {
+				result: None,
+				error: Some(format!("Failed to convert result to JSON: {}", e)),
+			},
+		},
+		Err(e) => CelResponse {
+			result: None,
+			error: Some(format!("Evaluation error: {}", e)),
+		},
+	};
+
+	(StatusCode::OK, Json(resp)).into_response()
+}
+
+async fn search_logs(
+	Json(request): Json<crate::telemetry::log_store::SearchRequest>,
+) -> Result<Json<crate::telemetry::log_store::SearchResponse>, ErrorResponse> {
+	crate::telemetry::log_store::search(request)
+		.await
+		.map(Json)
+		.map_err(ErrorResponse::Anyhow)
+}
+
+async fn get_log(
+	Json(request): Json<crate::telemetry::log_store::GetRequest>,
+) -> Result<Json<crate::telemetry::log_store::GetResponse>, ErrorResponse> {
+	crate::telemetry::log_store::get(request)
+		.await
+		.map(Json)
+		.map_err(ErrorResponse::Anyhow)
+}
+
+async fn analytics_summary(
+	Json(request): Json<crate::telemetry::log_store::AnalyticsSummaryRequest>,
+) -> Result<Json<crate::telemetry::log_store::AnalyticsSummaryResponse>, ErrorResponse> {
+	crate::telemetry::log_store::analytics_summary(request)
+		.await
+		.map(Json)
+		.map_err(ErrorResponse::Anyhow)
+}
+
+async fn tail_logs(
+	Json(mut request): Json<crate::telemetry::log_store::TailRequest>,
+) -> Result<Sse<ReceiverStream<Result<Event, std::convert::Infallible>>>, ErrorResponse> {
+	if !crate::telemetry::log_store::enabled() {
+		return Err(ErrorResponse::String(
+			"request log database is not configured".to_string(),
+		));
+	}
+	let mut cursor = request
+		.cursor
+		.clone()
+		.or_else(|| Some(crate::telemetry::log_store::encode_cursor(Utc::now(), "")));
+	request.limit = Some(request.limit.unwrap_or(100).clamp(1, 500));
+
+	let (tx, rx) = mpsc::channel(32);
+	tokio::spawn(async move {
+		let mut poll = tokio::time::interval(Duration::from_secs(1));
+		let mut heartbeat = tokio::time::interval(Duration::from_secs(15));
+		loop {
+			tokio::select! {
+				_ = poll.tick() => {
+					let mut batch_request = request.clone();
+					batch_request.cursor = cursor.clone();
+					match crate::telemetry::log_store::tail(batch_request).await {
+						Ok(response) => {
+							for log in response.logs {
+								let next = crate::telemetry::log_store::encode_cursor(log.completed_at, &log.id);
+								cursor = Some(next.clone());
+								let event = crate::telemetry::log_store::TailEvent {
+									entry: log,
+									cursor: next,
+								};
+								let Ok(data) = serde_json::to_string(&event) else {
+									continue;
+								};
+								if tx.send(Ok(Event::default().event("log").data(data))).await.is_err() {
+									return;
+								}
+							}
+							if let Some(next) = response.next_cursor {
+								cursor = Some(next);
+							}
+						},
+						Err(err) => {
+							let event = Event::default()
+								.event("error")
+								.data(serde_json::json!({ "message": err.to_string() }).to_string());
+							let _ = tx.send(Ok(event)).await;
+							return;
+						},
+					}
+				},
+				_ = heartbeat.tick() => {
+					if tx.send(Ok(Event::default().event("heartbeat").data("{}"))).await.is_err() {
+						return;
+					}
+				},
+			}
+		}
+	});
+
+	Ok(Sse::new(ReceiverStream::new(rx)))
+}

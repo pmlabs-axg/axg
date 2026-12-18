@@ -1,0 +1,20 @@
+<svg width="267" height="126" viewBox="0 0 267 126" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="267" height="126" fill="url(#paint0_linear_10843_5834)" fill-opacity="0.35"/>
+  <g filter="url(#filter1_f_10843_5834)">
+    <ellipse cx="260.486" cy="124.289" rx="9.66483" ry="4.51091" transform="rotate(-35.5472 260.486 124.289)" fill="#1BA8FA"/>
+  </g>
+  <defs>
+    <filter id="filter1_f_10843_5834" x="239.894" y="105.277" width="41.1834" height="38.0243" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feFlood flood-opacity="0" result="BackgroundImageFix"/>
+      <feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+      <feGaussianBlur stdDeviation="6.15" result="effect1_foregroundBlur_10843_5834"/>
+    </filter>
+    <linearGradient id="paint0_linear_10843_5834" x1="6.62405" y1="-5" x2="258.786" y2="129.924" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2BACF7"/>
+      <stop offset="0.164828" stop-color="#2BACF7" stop-opacity="0.3"/>
+      <stop offset="0.921084" stop-color="#2BACF7" stop-opacity="0"/>
+      <stop offset="0.951855" stop-color="#2BACF7" stop-opacity="0.2"/>
+      <stop offset="0.990399" stop-color="#2BACF7" stop-opacity="0.3"/>
+    </linearGradient>
+  </defs>
+</svg>

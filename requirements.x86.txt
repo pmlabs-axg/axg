@@ -1,0 +1,8 @@
+pymysql
+flask[async]
+requests
+ruamel.yaml
+PyYAML
+python-dotenv
+
+watchdog

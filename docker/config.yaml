@@ -1,0 +1,14 @@
+config:
+  adminAddr: 0.0.0.0:15000
+  statsAddr: 0.0.0.0:15032
+  readinessAddr: 0.0.0.0:15033
+  logging:
+    format: json
+  database:
+    url: /app/data/request_log.db
+
+frontendPolicies:
+  accessLog:
+    add:
+      backend: backend
+

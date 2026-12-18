@@ -1,0 +1,837 @@
+import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
+import {
+  Check,
+  Clipboard,
+  Code2,
+  GitBranch,
+  KeyRound,
+  Terminal,
+} from "lucide-react";
+import {
+  Dropdown,
+  Field,
+  FieldGroup,
+  Panel,
+  StatusBanner,
+} from "../components/Primitives";
+import { CatalogModelSelector } from "../components/CatalogModelSelector";
+import { claudeSubscriptionWarning } from "../claudeSubscription";
+import { providerLabel } from "../config";
+import { hasKeyValue, keyLabel, maskKey } from "../credentialDisplay";
+import { llmGatewayOrigin } from "../gatewayUrls";
+import { useLlmConfigData } from "../hooks";
+import {
+  isWildcardModelName,
+  modelProviderLabel,
+  resolveModelName,
+  wildcardModelPrefix,
+  wildcardResolvedSuffix,
+} from "../modelResolution";
+import { ProviderIcon } from "../components/ProviderIcon";
+import type { LlmModel, LlmProvider, ProviderName } from "../types";
+import claudeIcon from "../assets/claude-color.svg";
+import codexIcon from "../assets/codex-color.svg";
+import curlIcon from "../assets/curl.svg";
+import cursorIcon from "../assets/cursor.svg";
+import githubCopilotIcon from "../assets/providers/copilot.svg";
+import opencodeIcon from "../assets/opencode.svg";
+import windsurfIcon from "../assets/windsurf.svg";
+
+type ClientRecipe = {
+  id: string;
+  title: string;
+  description: string;
+  icon:
+  | "claude"
+  | "codex"
+  | "curl"
+  | "cursor"
+  | "copilot"
+  | "opencode"
+  | "windsurf";
+  provider?: ProviderName;
+  steps?: ReactNode[];
+  language: string;
+  code: string;
+};
+
+type RequestModelOption =
+  | {
+    kind: "model";
+    name: string;
+    config: LlmModel;
+    icon: ReactNode;
+    searchText: string;
+  }
+  | { kind: "virtual"; name: string; icon: ReactNode; searchText: string };
+
+export function ClientSetupPage() {
+  const {
+    config,
+    models,
+    virtualModels,
+    providers,
+    apiKeys,
+    isLoading: modelsLoading,
+    error: configDataError,
+  } = useLlmConfigData();
+  const modelOptions = useMemo(
+    () => [
+      ...models.map((item) => ({
+        kind: "model" as const,
+        name: item.name,
+        icon: (
+          <ProviderIcon
+            provider={modelProviderLabel(item, providers) as ProviderName}
+          />
+        ),
+        searchText: `${item.name} ${modelProviderLabel(item, providers)} ${providerLabel(item.provider)}`,
+        config: item,
+      })),
+      ...virtualModels.map((item) => ({
+        kind: "virtual" as const,
+        name: item.name,
+        icon: <GitBranch size={16} />,
+        searchText: `${item.name} virtual`,
+      })),
+    ],
+    [models, providers, virtualModels],
+  );
+  const rawVirtualKeys = useMemo(() => apiKeys.filter(hasKeyValue), [apiKeys]);
+  const derivedBaseUrl = llmGatewayOrigin(config.data);
+  const [baseUrl, setBaseUrl] = useState(derivedBaseUrl);
+  const [baseUrlTouched, setBaseUrlTouched] = useState(false);
+  const [model, setModel] = useState("");
+  const [specificModel, setSpecificModel] = useState("");
+  const [apiKeyMode, setApiKeyMode] = useState<"saved" | "raw">("saved");
+  const [selectedKey, setSelectedKey] = useState("");
+  const [rawKey, setRawKey] = useState("");
+  const [selectedIntegration, setSelectedIntegration] = useState("curl");
+
+  const selectedModel = modelOptions.some((item) => item.name === model)
+    ? model
+    : (modelOptions[0]?.name ?? "");
+  const selectedModelOption = modelOptions.find(
+    (item) => item.name === selectedModel,
+  );
+  const selectedModelConfig =
+    selectedModelOption?.kind === "model"
+      ? selectedModelOption.config
+      : undefined;
+  const wildcardPrefix =
+    selectedModelConfig && isWildcardModelName(selectedModelConfig.name)
+      ? wildcardModelPrefix(selectedModelConfig.name)
+      : "";
+  const specificModelSuffix = selectedModelConfig
+    ? wildcardResolvedSuffix(
+      specificModel,
+      selectedModelConfig.name,
+      wildcardPrefix,
+    )
+    : "";
+  const selectedCatalogProvider = selectedModelConfig
+    ? modelProviderLabel(selectedModelConfig, providers)
+    : null;
+  const selectedVirtualKey =
+    apiKeyMode === "saved"
+      ? (rawVirtualKeys.find((item) => item.key === selectedKey) ??
+        rawVirtualKeys[0])
+      : undefined;
+  const apiKey = selectedVirtualKey?.key ?? rawKey;
+  const effectiveBaseUrl = baseUrlTouched ? baseUrl : derivedBaseUrl;
+  const requestModel = clientSetupRequestModel(
+    selectedModelOption,
+    selectedModel,
+    specificModel,
+    providers,
+  );
+  const recipes = clientRecipes({
+    baseUrl: effectiveBaseUrl,
+    model: requestModel || "model",
+    apiKey,
+  });
+  const activeRecipe =
+    recipes.find((recipe) => recipe.id === selectedIntegration) ?? recipes[0];
+
+  return (
+    <div className="gw-page client-setup-page container mx-auto py-8 px-4">
+      <div className="page-stack">
+        <div className="setup-header mb-2 flex items-start justify-between gap-4 flex-wrap">
+          <div>
+            <h1 className="page-title tracking-tight">客户端配置</h1>
+            <p className="text-muted-foreground mt-1 text-primary-cyan-50">
+              生成连接设置与代码片段，供兼容 OpenAI 的大模型客户端使用
+            </p>
+          </div>
+        </div>
+        {configDataError ? (
+          <StatusBanner state="bad" title="配置接口不可用">
+            {configDataError.message}
+          </StatusBanner>
+        ) : null}
+        {modelOptions.length === 0 && !modelsLoading ? (
+          <StatusBanner state="warn" title="尚未配置模型">
+            请先创建大模型，再将客户端接入网关。
+          </StatusBanner>
+        ) : null}
+        {claudeSubscriptionWarning(selectedModelConfig, providers) ? (
+          <StatusBanner state="warn" title="检测到 Claude 订阅密钥">
+            {claudeSubscriptionWarning(selectedModelConfig, providers)}
+          </StatusBanner>
+        ) : null}
+
+        <section className="client-setup-layout">
+          <Panel className="client-setup-controls">
+            <div className="section-heading">
+              <h3>连接</h3>
+            </div>
+            <Field
+              label="网关基础 URL"
+              hint="SDK 代码片段会在此 URL 后追加 /v1。"
+            >
+              <input
+                value={effectiveBaseUrl}
+                onChange={(event) => {
+                  setBaseUrlTouched(true);
+                  setBaseUrl(event.target.value);
+                }}
+                placeholder={derivedBaseUrl}
+              />
+            </Field>
+            <FieldGroup label="模型">
+              <Dropdown
+                ariaLabel="模型"
+                value={selectedModel}
+                placeholder="暂无模型"
+                searchable
+                options={modelOptions.map((item) => ({
+                  value: item.name,
+                  label: item.name,
+                  description:
+                    item.kind === "virtual" ? "虚拟模型" : undefined,
+                  icon: item.icon,
+                  searchText: item.searchText,
+                }))}
+                onChange={setModel}
+              />
+            </FieldGroup>
+            {selectedModelConfig &&
+              isWildcardModelName(selectedModelConfig.name) ? (
+              <Field
+                label="具体模型"
+                hint="当前模型使用通配符，请指定具体模型名称。"
+              >
+                <div className="target-resolved-composite">
+                  {wildcardPrefix ? (
+                    <span className="target-prefix">{wildcardPrefix}</span>
+                  ) : null}
+                  <CatalogModelSelector
+                    ariaLabel="具体模型"
+                    value={specificModelSuffix}
+                    provider={selectedCatalogProvider}
+                    onChange={(value) =>
+                      setSpecificModel(`${wildcardPrefix}${value}`)
+                    }
+                    placeholder="选择或输入模型"
+                  />
+                </div>
+              </Field>
+            ) : null}
+            <FieldGroup label="虚拟 API 密钥">
+              <Dropdown
+                ariaLabel="虚拟 API 密钥"
+                value={
+                  apiKeyMode === "saved" && selectedVirtualKey
+                    ? selectedVirtualKey.key
+                    : "__raw__"
+                }
+                options={[
+                  ...rawVirtualKeys.map((item) => ({
+                    value: item.key,
+                    label: keyLabel(item),
+                    icon: <KeyRound size={16} />,
+                  })),
+                  {
+                    value: "__raw__",
+                    label: "原始值",
+                    icon: <Code2 size={16} />,
+                  },
+                ]}
+                onChange={(value) => {
+                  if (value === "__raw__") {
+                    setApiKeyMode("raw");
+                    return;
+                  }
+                  setApiKeyMode("saved");
+                  setSelectedKey(value);
+                }}
+              />
+            </FieldGroup>
+            {apiKeyMode === "raw" || rawVirtualKeys.length === 0 ? (
+              <Field label="原始 API 密钥">
+                <input
+                  value={rawKey}
+                  onChange={(event) => setRawKey(event.target.value)}
+                  placeholder="agw_sk_..."
+                />
+              </Field>
+            ) : null}
+            <div className="client-setup-summary">
+              <div>
+                <span>基础 URL</span>
+                <code>{effectiveBaseUrl.replace(/\/$/, "")}/v1</code>
+              </div>
+              <div>
+                <span>模型</span>
+                <code>{requestModel || "未选择模型"}</code>
+              </div>
+              <div>
+                <span>认证</span>
+                <code>{apiKey ? `Bearer ${maskKey(apiKey)}` : "无"}</code>
+              </div>
+            </div>
+          </Panel>
+
+          <ClientRecipeCard
+            recipe={activeRecipe}
+            recipes={recipes}
+            selectedIntegration={activeRecipe.id}
+            onSelectIntegration={setSelectedIntegration}
+          />
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function clientSetupRequestModel(
+  option: RequestModelOption | undefined,
+  selectedModel: string,
+  specificModel: string,
+  providers: LlmProvider[],
+) {
+  if (!option) return "";
+  if (option.kind === "virtual") return selectedModel;
+  if (!isWildcardModelName(option.config.name))
+    return resolveModelName(option.config, specificModel, providers);
+  const normalized = normalizedClientSpecificModel(
+    option.config,
+    specificModel,
+  );
+  if (normalized) return resolveModelName(option.config, normalized, providers);
+  const prefix = wildcardModelPrefix(option.config.name);
+  return prefix ? `${prefix}<model>` : "<model>";
+}
+
+function normalizedClientSpecificModel(model: LlmModel, specificModel: string) {
+  const trimmed = specificModel.trim();
+  const prefix = wildcardModelPrefix(model.name);
+  if (!trimmed || trimmed === prefix) return "";
+  if (prefix && !trimmed.startsWith(prefix)) return "";
+  return trimmed;
+}
+
+function ClientRecipeCard(props: {
+  recipe: ClientRecipe;
+  recipes: ClientRecipe[];
+  selectedIntegration: string;
+  onSelectIntegration: (value: string) => void;
+}) {
+  return (
+    <Panel className="client-recipe-card">
+      <div className="client-recipe-toolbar">
+        <FieldGroup label="集成方式">
+          <Dropdown
+            ariaLabel="集成方式"
+            className="client-recipe-select"
+            value={props.selectedIntegration}
+            options={props.recipes.map((recipe) => ({
+              value: recipe.id,
+              label: recipe.title,
+              icon: <ClientSetupIcon recipe={recipe} compact />,
+              searchText: `${recipe.title} ${recipe.description}`,
+            }))}
+            onChange={props.onSelectIntegration}
+            searchable
+          />
+        </FieldGroup>
+        <CopyButton value={props.recipe.code} />
+      </div>
+      <div className="client-recipe-header">
+        <ClientSetupIcon recipe={props.recipe} />
+        <div>
+          <h3>{props.recipe.title}</h3>
+          <p>{props.recipe.description}</p>
+        </div>
+      </div>
+      {props.recipe.steps?.length ? (
+        <ol className="client-recipe-steps">
+          {props.recipe.steps.map((step, index) => (
+            <li key={index}>{step}</li>
+          ))}
+        </ol>
+      ) : null}
+      <HighlightedCode
+        code={props.recipe.code}
+        language={props.recipe.language}
+      />
+    </Panel>
+  );
+}
+
+function CopyButton(props: { value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      className="button"
+      type="button"
+      onClick={async () => {
+        await navigator.clipboard.writeText(props.value);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1200);
+      }}
+    >
+      {copied ? <Check size={16} /> : <Clipboard size={16} />}
+      {copied ? "已复制" : "复制"}
+    </button>
+  );
+}
+
+function clientRecipes(args: {
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+}): ClientRecipe[] {
+  const base = args.baseUrl.replace(/\/$/, "");
+  const v1 = `${base}/v1`;
+  const completions = `${v1}/chat/completions`;
+  const requiredApiKey = args.apiKey || "dummy_key";
+  const continuation = "\\";
+  const curlAuthorization = args.apiKey
+    ? `  -H ${JSON.stringify(`Authorization: Bearer ${args.apiKey}`)} ${continuation}\n`
+    : "";
+  const openCodeApiKey = args.apiKey
+    ? `,
+        "apiKey": "{env:AGENTGATEWAY_API_KEY}"`
+    : "";
+  const openCodeApiKeyExport = args.apiKey
+    ? `
+
+export AGENTGATEWAY_API_KEY=${JSON.stringify(args.apiKey)}  # Alternatively, type /connect to enter your API key.`
+    : "";
+  return [
+    {
+      id: "curl",
+      title: "curl",
+      description: "最简原始 HTTP 请求，用于调试客户端连通性。",
+      icon: "curl",
+      language: "bash",
+      code: `curl ${JSON.stringify(completions)} ${continuation}
+${curlAuthorization}  -H "Content-Type: application/json" ${continuation}
+  -d '{
+    "model": "${args.model}",
+    "messages": [
+      { "role": "user", "content": "Hello from agentgateway" }
+    ]
+  }'`,
+    },
+    {
+      id: "claude-code",
+      title: "Claude Code",
+      description:
+        "在已配置 Claude 兼容模型路由时，使用网关 URL 与密钥连接。",
+      icon: "claude",
+      language: "bash",
+      code: `export ANTHROPIC_AUTH_TOKEN=${JSON.stringify(requiredApiKey)}
+export ANTHROPIC_BASE_URL=${JSON.stringify(base)}
+
+claude --model ${JSON.stringify(args.model)}`,
+    },
+    {
+      id: "claude-desktop",
+      title: "Claude Desktop",
+      description: "将 Claude Desktop 的第三方推理流量经由网关转发。",
+      icon: "claude",
+      steps: [
+        <>
+          打开 Claude Desktop 并启用开发者模式：<strong>Help</strong>{" "}
+          &gt; <strong>Troubleshooting</strong> &gt;{" "}
+          <strong>Enable Developer Mode</strong>。
+        </>,
+        <>
+          完全退出并重新启动 Claude Desktop。菜单栏会出现新的{" "}
+          <strong>Developer</strong> 菜单。
+        </>,
+        <>
+          打开 <strong>Developer</strong> &gt;{" "}
+          <strong>Configure Third-Party Inference</strong> &gt;{" "}
+          <strong>Gateway</strong>。
+        </>,
+        <>
+          输入网关 URL 与虚拟 API 密钥，保存后重启 Claude Desktop。
+        </>,
+      ],
+      language: "text",
+      code: `Gateway URL: ${base}
+API Key: ${requiredApiKey}`,
+    },
+    {
+      id: "codex",
+      title: "Codex CLI",
+      description:
+        "通过 OpenAI 兼容的环境变量，让 Codex 对接本网关。",
+      icon: "codex",
+      language: "bash",
+      code: `export OPENAI_API_KEY=${JSON.stringify(requiredApiKey)}
+# If Codex has an existing login it can impact functionality. Better if it's logged out.
+# If you don't want to override your Codex configuration, you can set up a new dedicated configuration file.
+export CODEX_HOME=/tmp/codex-gateway-home && mkdir -p $CODEX_HOME # optional
+codex login --with-api-key <<<"$OPENAI_API_KEY"
+
+codex --model "${args.model}" \\
+  -c 'model_provider="gateway"' \\
+  -c 'model_providers.gateway.name="Local gateway"' \\
+  -c 'model_providers.gateway.base_url="${v1}"'`,
+    },
+    {
+      id: "opencode",
+      title: "OpenCode",
+      description: "将 OpenCode 配置为使用 OpenAI 兼容的网关服务商。",
+      icon: "opencode",
+      steps: [
+        <>
+          在项目根目录创建如下 <code>opencode.json</code>。
+        </>,
+        <>
+          在同一目录运行 <code>opencode</code>。
+        </>,
+      ],
+      language: "bash",
+      code: `
+cat > opencode.json <<'EOF'
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "agentgateway/${args.model}",
+  "provider": {
+    "agentgateway": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Agentgateway",
+      "options": {
+        "baseURL": "${v1}"${openCodeApiKey}
+      },
+      "models": {
+        "${args.model}": {
+          "name": "${args.model}"
+        }
+      }
+    }
+  }
+}
+EOF
+${openCodeApiKeyExport}
+opencode`,
+    },
+    {
+      id: "cursor",
+      title: "Cursor",
+      description: "使用 Cursor 的 OpenAI Base URL 覆盖，对接网关模型。",
+      icon: "cursor",
+      steps: [
+        <>
+          打开 <strong>Cursor Settings</strong> &gt; <strong>Models</strong>。
+        </>,
+        <>
+          启用 <strong>Override OpenAI Base URL</strong>，并设置为{" "}
+          <code>{base}</code>。
+        </>,
+        <>
+          将 <code>{args.model}</code> 添加为自定义模型，然后在{" "}
+          <strong>Ask</strong> 或 <strong>Plan</strong> 模式中测试。
+        </>,
+      ],
+      language: "text",
+      code: `Override OpenAI Base URL: ${base}
+OpenAI API Key: ${requiredApiKey}
+Custom model: ${args.model}`,
+    },
+    {
+      id: "github-copilot",
+      title: "GitHub Copilot",
+      description:
+        "配置 VS Code Copilot Business / Enterprise，经网关代理访问。",
+      icon: "copilot",
+      steps: [
+        <>
+          打开 <strong>VS Code Settings</strong>，搜索{" "}
+          <code>github.copilot</code>。
+        </>,
+        <>
+          编辑 <code>settings.json</code>，设置高级代理 URL。
+        </>,
+        <>重新加载 VS Code，并测试 Copilot 建议或对话。</>,
+      ],
+      language: "json",
+      code: `{
+  "github.copilot.advanced": {
+    "debug.overrideProxyUrl": "${v1}"
+  }
+}`,
+    },
+    {
+      id: "windsurf",
+      title: "Windsurf",
+      description: "通过 Windsurf 的 HTTP 代理设置，将流量路由到网关。",
+      icon: "windsurf",
+      steps: [
+        <>
+          打开 <strong>Windsurf Settings</strong>。
+        </>,
+        <>
+          搜索 <strong>Http: Proxy</strong>。
+        </>,
+        <>
+          将代理 URL 设为 <code>{base}</code> 并保存。
+        </>,
+      ],
+      language: "text",
+      code: `Http: Proxy: ${base}`,
+    },
+    {
+      id: "openai-js",
+      title: "OpenAI JavaScript SDK",
+      description: "将网关作为兼容 OpenAI 的 chat completions 端点使用。",
+      icon: "codex",
+      provider: "openai",
+      language: "ts",
+      code: `import OpenAI from "openai";
+
+const client = new OpenAI({
+  apiKey: "${requiredApiKey}",
+  baseURL: "${v1}",
+});
+
+const response = await client.chat.completions.create({
+  model: "${args.model}",
+  messages: [{ role: "user", content: "Hello from agentgateway" }],
+});
+
+console.log(response.choices[0]?.message?.content);`,
+    },
+    {
+      id: "openai-python",
+      title: "OpenAI Python SDK",
+      description: "将 Python SDK 指向网关监听地址。",
+      icon: "codex",
+      provider: "openai",
+      language: "python",
+      code: `from openai import OpenAI
+
+client = OpenAI(
+    api_key="${requiredApiKey}",
+    base_url="${v1}",
+)
+
+response = client.chat.completions.create(
+    model="${args.model}",
+    messages=[{"role": "user", "content": "Hello from agentgateway"}],
+)
+
+print(response.choices[0].message.content)`,
+    },
+  ];
+}
+
+function ClientSetupIcon(props: { recipe: ClientRecipe; compact?: boolean }) {
+  const className = props.compact
+    ? "client-svg-icon compact"
+    : "client-svg-icon";
+  if (props.recipe.provider) {
+    return (
+      <span className={className}>
+        <ProviderIcon provider={props.recipe.provider} />
+      </span>
+    );
+  }
+  if (props.recipe.icon === "codex") {
+    return (
+      <span className={className}>
+        <img src={codexIcon} alt="" aria-hidden="true" />
+      </span>
+    );
+  }
+  if (props.recipe.icon === "claude") {
+    return (
+      <span className={className}>
+        <img src={claudeIcon} alt="" aria-hidden="true" />
+      </span>
+    );
+  }
+  if (props.recipe.icon === "curl") {
+    return (
+      <span className={className}>
+        <img src={curlIcon} alt="" aria-hidden="true" />
+      </span>
+    );
+  }
+  if (props.recipe.icon === "cursor") {
+    return (
+      <span className={className}>
+        <img src={cursorIcon} alt="" aria-hidden="true" />
+      </span>
+    );
+  }
+  if (props.recipe.icon === "copilot") {
+    return (
+      <span className={className}>
+        <img src={githubCopilotIcon} alt="" aria-hidden="true" />
+      </span>
+    );
+  }
+  if (props.recipe.icon === "opencode") {
+    return (
+      <span className={className}>
+        <img src={opencodeIcon} alt="" aria-hidden="true" />
+      </span>
+    );
+  }
+  if (props.recipe.icon === "windsurf") {
+    return (
+      <span className={className}>
+        <img src={windsurfIcon} alt="" aria-hidden="true" />
+      </span>
+    );
+  }
+  return (
+    <span className={className}>
+      <Terminal size={20} />
+    </span>
+  );
+}
+
+function HighlightedCode(props: { code: string; language: string }) {
+  return (
+    <pre className={`client-code-block code-lang-${props.language}`}>
+      <code>{highlightCode(props.code, props.language)}</code>
+    </pre>
+  );
+}
+
+function highlightCode(code: string, language: string) {
+  return code.split("\n").flatMap((line, lineIndex, lines) => [
+    <span className="code-line" key={`line-${lineIndex}`}>
+      {highlightLine(line, language, lineIndex)}
+    </span>,
+    lineIndex < lines.length - 1 ? "\n" : null,
+  ]);
+}
+
+function highlightLine(
+  line: string,
+  language: string,
+  lineIndex: number,
+): ReactNode {
+  if (language === "bash")
+    return highlightWithRules(line, lineIndex, bashRules);
+  if (language === "json")
+    return highlightWithRules(line, lineIndex, jsonRules);
+  if (language === "python")
+    return highlightWithRules(line, lineIndex, pythonRules);
+  if (language === "text")
+    return highlightWithRules(line, lineIndex, textRules);
+  return highlightWithRules(line, lineIndex, tsRules);
+}
+
+type CodeRule = {
+  className: string;
+  pattern: RegExp;
+};
+
+const tsRules: CodeRule[] = [
+  { className: "code-comment", pattern: /\/\/.*/y },
+  {
+    className: "code-string",
+    pattern: /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/y,
+  },
+  {
+    className: "code-keyword",
+    pattern: /\b(?:await|const|from|import|new)\b/y,
+  },
+  { className: "code-number", pattern: /\b\d+(?:\.\d+)?\b/y },
+  {
+    className: "code-property",
+    pattern:
+      /\b(?:apiKey|baseURL|client|content|messages|model|response|role)\b(?=\s*:|\.)/y,
+  },
+  { className: "code-function", pattern: /\b[A-Za-z_][\w]*(?=\()/y },
+];
+
+const pythonRules: CodeRule[] = [
+  { className: "code-comment", pattern: /#.*/y },
+  { className: "code-string", pattern: /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/y },
+  {
+    className: "code-keyword",
+    pattern: /\b(?:from|import|client|response)\b/y,
+  },
+  { className: "code-number", pattern: /\b\d+(?:\.\d+)?\b/y },
+  {
+    className: "code-property",
+    pattern: /\b(?:api_key|base_url|messages|model)\b(?=\s*=)/y,
+  },
+  { className: "code-function", pattern: /\b[A-Za-z_][\w]*(?=\()/y },
+];
+
+const bashRules: CodeRule[] = [
+  { className: "code-comment", pattern: /#.*/y },
+  { className: "code-string", pattern: /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/y },
+  { className: "code-keyword", pattern: /\b(?:curl|export|claude|codex)\b/y },
+  { className: "code-flag", pattern: /--?[A-Za-z][\w-]*/y },
+  { className: "code-number", pattern: /\b\d+(?:\.\d+)?\b/y },
+];
+
+const jsonRules: CodeRule[] = [
+  { className: "code-string", pattern: /"(?:\\.|[^"\\])*"/y },
+  { className: "code-keyword", pattern: /\b(?:true|false|null)\b/y },
+  { className: "code-number", pattern: /-?\b\d+(?:\.\d+)?\b/y },
+];
+
+const textRules: CodeRule[] = [
+  { className: "code-property", pattern: /^[^:]+(?=:)/y },
+  { className: "code-string", pattern: /https?:\/\/\S+/y },
+  { className: "code-string", pattern: /\bagw_sk_[A-Za-z0-9_.-]*/y },
+];
+
+function highlightWithRules(
+  line: string,
+  lineIndex: number,
+  rules: CodeRule[],
+) {
+  const nodes: ReactNode[] = [];
+  let position = 0;
+  while (position < line.length) {
+    const match = matchRule(line, position, rules);
+    if (!match) {
+      nodes.push(line[position]);
+      position += 1;
+      continue;
+    }
+    nodes.push(
+      <span className={match.rule.className} key={`${lineIndex}-${position}`}>
+        {match.text}
+      </span>,
+    );
+    position += match.text.length;
+  }
+  return nodes;
+}
+
+function matchRule(line: string, position: number, rules: CodeRule[]) {
+  for (const rule of rules) {
+    rule.pattern.lastIndex = position;
+    const match = rule.pattern.exec(line);
+    if (match?.index === position && match[0]) {
+      return { rule, text: match[0] };
+    }
+  }
+  return null;
+}
