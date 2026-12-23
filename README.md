@@ -1,8 +1,8 @@
-# AgentGW
+# AXG
 
 > **Website (User Manual & Downloads)**: https://axg.pmlabs.com.cn
 
-AgentGW is an all-in-one AI Agent gateway shipped as a single Docker container. Built on top of
+AXG is an all-in-one AI Agent gateway shipped as a single Docker container. Built on top of
 [AgentGateway](https://github.com/agentgateway/agentgateway) (Rust data plane), it adds a Python
 control plane, a web console, agent registration and topology, API key management, and content
 guardrails.
@@ -139,6 +139,19 @@ control plane at `127.0.0.1:50001`; all other paths to `127.0.0.1:15000`.
 - `src-agentgateway/` is derived from upstream AgentGateway v1.4.0 with modifications. See
   `src-agentgateway/LICENSE` and `src-agentgateway/NOTICE` for the original license and the
   modification notice.
+
+## Citation
+
+If you use AXG in your research, please cite our [paper](https://arxiv.org/abs/2612.28070):
+
+```bibtex
+@article{shao2026axn,
+  title={AXN: an agent interconnection and exchange network architecture},
+  author={Shao, Zihao and Sun, Zhengjie and Chen, Juanjuan and Wang, Jiasen and Liu, Hui and Li, Chunfeng and Wang, Shuo and Huang, Tao and Xie, Renchao and Liu, Yunjie},
+  journal={arXiv preprint arXiv:2612.28070},
+  year={2026}
+}
+```
 
 ## Contributing
 
