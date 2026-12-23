@@ -147,7 +147,7 @@ If you use AXG in your research, please cite our [paper](https://arxiv.org/abs/2
 ```bibtex
 @article{shao2026axn,
   title={AXN: an agent interconnection and exchange network architecture},
-  author={Shao, Zihao and Sun, Zhengjie and Chen, Juanjuan and Wang, Jiasen and Liu, Hui and Li, Chunfeng and Wang, Shuo and Huang, Tao and Xie, Renchao and Liu, Yunjie},
+  author={Zihao Shao and Zhengjie Sun and Juanjuan Chen and Jiasen Wang and Hui Liu and Chunfeng Li and Shuo Wang and Tao Huang and Renchao Xie and Yunjie Liu},
   journal={arXiv preprint arXiv:2612.28070},
   year={2026}
 }
