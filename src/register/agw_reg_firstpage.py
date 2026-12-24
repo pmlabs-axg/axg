@@ -45,7 +45,7 @@ import sys
 
 file_name = Path(__file__).resolve().stem
 
-# Add agentgw_src to sys.path so "from guard import ..." works
+# Add src to sys.path so "from guard import ..." works
 # (same import style as agw_reg_endpoint.py).
 _SRC_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _SRC_DIR not in sys.path:

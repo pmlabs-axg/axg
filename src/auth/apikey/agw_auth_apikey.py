@@ -4,7 +4,7 @@ from pymysql import Error
 from typing import Dict, Any
 import secrets
 from auth.agw_auth_common import handle_database_error
-from auth.agw_auth_common import API_KEY_AUTH_TYPE,SQL_AGENTGW_GLOBAL_CONFIG
+from auth.agw_auth_common import API_KEY_AUTH_TYPE,SQL_AXG_GLOBAL_CONFIG
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +35,7 @@ def insert_api_key_to_db(
     token_type = ""
     auth_type = API_KEY_AUTH_TYPE
     try:
-        with pymysql.connect(**SQL_AGENTGW_GLOBAL_CONFIG) as connection:
+        with pymysql.connect(**SQL_AXG_GLOBAL_CONFIG) as connection:
             with connection.cursor() as cursor:
                 insert_sql = """
                 INSERT INTO rx_token_table (token, auth_type, expires, scopes, token_type)
@@ -76,7 +76,7 @@ def delete_api_key_from_db(
     cursor = None
     try:
         # 2. Use a context manager to manage the connection and cursor.
-        with pymysql.connect(**SQL_AGENTGW_GLOBAL_CONFIG) as connection:
+        with pymysql.connect(**SQL_AXG_GLOBAL_CONFIG) as connection:
             with connection.cursor() as cursor:
                 # 3. Check whether the record exists.
                 select_sql = "SELECT COUNT(*) FROM rx_token_table WHERE token = %s;"

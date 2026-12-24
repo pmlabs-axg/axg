@@ -38,7 +38,7 @@ def check_agent_resource_exists():
         WHERE table_schema = %s 
         AND table_name = %s
         """
-        data = ('agentgw', 'agent_resource')
+        data = (DB_CONFIG['database'], 'agent_resource')
         cursor.execute(sql, data)
 
     # -------------------------- Exception handling --------------------------

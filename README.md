@@ -1,41 +1,86 @@
-# AXG
+<div align="center">
 
-> **Website (User Manual & Downloads)**: https://axg.pmlabs.com.cn
+  <img src="docs/images/logo.png" alt="AXG" width="600"/>
 
-AXG is an all-in-one AI Agent gateway shipped as a single Docker container. Built on top of
-[AgentGateway](https://github.com/agentgateway/agentgateway) (Rust data plane), it adds a Python
-control plane, a web console, agent registration and topology, API key management, and content
-guardrails.
+  [![Docs](https://img.shields.io/badge/docs-Website-blue)](https://axg.pmlabs.com.cn)
+  [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+  [![Version](https://img.shields.io/badge/version-2.0.0-brightgreen.svg)](VERSION)
+
+  [English](README.md) | [简体中文](README.zh-CN.md)
+
+</div>
+
+**An all-in-one AI Agent Gateway, shipped as a single Docker container.**
+
+> Single container · Rust data plane · MCP / A2A / ANP conversion · Agent topology · Security guardrails
+
+---
+
+AXG is an all-in-one AI Agent gateway delivered as a single Docker container. Built on top of
+Agentgateway (https://github.com/agentgateway/agentgateway), it adds a Python control plane, a web
+console, agent registration and topology, API key management, and security guardrails.
 
 > For the security model, deployment assumptions, known limitations, and vulnerability reporting,
 > see [SECURITY.md](SECURITY.md).
 
-## Features
+## Core Features
 
-- **Multi-protocol access and conversion**: MCP and A2A ingress, with conversion between
-  A2A / ANP / MCP.
-- **Agent and MCP management**: agent registration, discovery, topology view, and MCP tool
-  management.
+### Gateway & Protocols
+
+- **Multi-protocol access and conversion**: MCP, A2A, and ANP ingress, with protocol conversion between agents.
+- **LLM management**: multi-model access, management, and policy configuration.
+
+### Management & Security
+
+- **Agent and MCP management**: agent registration, discovery, topology view, and MCP tool management.
 - **Authentication and credentials**: API key issuance, revocation, and verification.
-- **LLM routing and policies**: multi-model access, routing, and policy configuration.
-- **Content guardrails**: request PII masking and LLM input/output safety checks.
+- **Security guardrails**: request PII masking and LLM input/output safety checks.
 - **Web console**: visual configuration and operations.
-- **Observability**: admin, stats, and readiness endpoints.
+
+## Web Console
+
+<p align="center">
+  <img src="docs/images/console.png" alt="AXG Web Console" width="900">
+</p>
+
+## Register an Agent
+
+In the web console, go to **Agent Management → Agent Configuration** and click **Register Agent** to
+register an MCP, A2A, or ANP agent with the gateway:
+
+<p align="center">
+  <img src="docs/images/register.png" alt="Register an Agent" width="900">
+</p>
+
+Fill in the form:
+
+| Field | Description |
+|-------|-------------|
+| **Name** | Must follow the rules: lowercase letters, digits, `-` and `.`; cannot start or end with `-`; `+` and `_` are reserved separators for MCP. |
+| **Service URL** | Reachable address of the agent service, e.g. `http://example.com:8080`. |
+| **Type** | `MCP Agent`, `A2A Agent`, or `ANP Agent`. |
+| **Authentication** | Authentication method for the agent, e.g. `No Auth` or API Key. |
+
+Click **Confirm** to submit. AXG validates the fields, checks that the name and URL are not
+already registered, and allocates a listening port. After registration the agent appears in the
+list and shows up in the topology view.
 
 ## Architecture
 
-supervisord starts the following processes inside one container:
+<p align="center">
+  <img src="docs/images/architecture.svg" alt="AXG Architecture" width="900">
+</p>
+
+Main processes and ports inside the container:
 
 | Process | Role | Port |
 |---------|------|------|
 | nginx | Web frontend (`/ui/`) and static assets | 10001 |
-| agentgateway | Rust data plane gateway | admin 15000 / stats 15032 / readiness 15033 |
-| register | Python control plane (registration and management API) | 50001 |
-| guard | Request content (PII) masking webhook | 50010 (loopback by default) |
-| llm-safety | LLM input/output safety check webhook | 50011 (loopback by default) |
-| mariadb | Business database (inside the container) | 3306 |
-
-Frontend assets are built during image build and are not tracked in version control.
+| agentgateway | Rust data plane gateway | - |
+| register | Python control plane (registration and management API) | - |
+| guard | Request content (PII) masking webhook | - |
+| llm-safety | LLM input/output safety check webhook | - |
+| mariadb | Business database (inside the container) | - |
 
 ## Quick Start
 
@@ -49,18 +94,18 @@ Frontend assets are built during image build and are not tracked in version cont
 
 ```bash
 # Build the image, package the release, and produce the deliverable archive:
-#   release/agentgw-<version>-x86_64-<date>.tar.gz
+#   release/axg-<version>-x86_64-<date>.tar.gz
 ./build_package.sh
 ```
 
-`build_package.sh` runs `build.sh` (which runs `build-agentgw.sh` and
-`build-release.sh`) and then packages `release/agentgw-<version>.tar.gz` into
+`build_package.sh` runs `build.sh` (which runs `build-axg.sh` and
+`build-release.sh`) and then packages `release/axg-<version>.tar.gz` into
 the deliverable archive. The archive can also be built step by step:
 
 ```bash
-./build-agentgw.sh   # Build the Docker image -> dist/agentgw-<version>.tar.gz
-./build-release.sh   # Package the inner release -> release/agentgw-<version>.tar.gz
-./build.sh           # build-agentgw.sh + build-release.sh
+./build-axg.sh   # Build the Docker image -> dist/axg-<version>.tar.gz
+./build-release.sh   # Package the inner release -> release/axg-<version>.tar.gz
+./build.sh           # build-axg.sh + build-release.sh
 ```
 
 The frontend is compiled during image build; running `npm` manually is not required.
@@ -71,27 +116,26 @@ The version is read from the `VERSION` file at the repository root.
 Extract the deliverable archive on the target server and run:
 
 ```bash
-tar -xzf agentgw-<version>-x86_64-<date>.tar.gz
-cd agentgw-<version>
-sudo bash ./agentgw-manager.sh
+tar -xzf axg-<version>-x86_64-<date>.tar.gz
+cd axg-<version>
+sudo bash ./axg-manager.sh
 # Choose 1) Install, confirm with y
 ```
 
-Use `sudo bash ./agentgw-manager.sh` afterwards to start, stop, restart, check status, manage
+Use `sudo bash ./axg-manager.sh` afterwards to start, stop, restart, check status, manage
 configuration, or uninstall. The container runs with `--net=host`; data is persisted in the
-`agentgw-data` and `agentgw-logs` volumes.
+`axg-data` and `axg-logs` volumes.
 
 ## Configuration
 
-On first install, the install script generates `/opt/agentgw/src/init/.env` (mode `600`) with
+On first install, the install script generates `/opt/axg/src/init/.env` (mode `600`) with
 defaults. You can also pre-create it from `src/init/.env.example` before installing.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `AGENTGATEWAY_HOST` | empty | Public address of the gateway; may be left empty and configured later in `/ui/` |
 | `MCP_AGENT_PORT` | `3000` | MCP agent binding port (legacy name `MCP_AGNET_PORT` is also accepted) |
-| `GW_DOMAIN` | `beijing-dc` | serf node domain name |
-| `GW_NODE_ADDR` | `2001:db8:1::1` | Deprecated placeholder; kept in `.env` for compatibility and no longer read |
+| `GW_DOMAIN` | `beijing-dc` | Gateway domain name |
 | `DB_PASSWORD` | random on install | Password for the in-container MariaDB account; stored with mode `600`, never commit it to the repository |
 
 Process environment variables take precedence over values in `.env`. Restart the service after
@@ -121,11 +165,11 @@ control plane at `127.0.0.1:50001`; all other paths to `127.0.0.1:15000`.
 | Path | Description |
 |------|-------------|
 | `src/` | Python control plane source (auth / guard / init / register) |
-| `src-agentgateway/` | AgentGateway source (Rust data plane and frontend) |
+| `src-agentgateway/` | Agentgateway source (https://github.com/agentgateway/agentgateway) |
 | `docker/` | Container configuration: `config.yaml`, `supervisord.conf`, `nginx-default.conf`, `entrypoint.sh`, `init-db.sh` |
-| `agentgw-manager.sh` | Deployment and management script |
-| `build_package.sh` | Build the deliverable release archive (`release/agentgw-<version>-x86_64-<date>.tar.gz`) |
-| `build.sh`, `build-agentgw.sh`, `build-release.sh` | Lower-level image and release packaging scripts |
+| `axg-manager.sh` | Deployment and management script |
+| `build_package.sh` | Build the deliverable release archive (`release/axg-<version>-x86_64-<date>.tar.gz`) |
+| `build.sh`, `build-axg.sh`, `build-release.sh` | Lower-level image and release packaging scripts |
 | `Dockerfile.x86`, `requirements.x86.txt` | Image build file and Python dependencies |
 | `SECURITY.md` | Security policy and known limitations |
 | `LICENSE`, `NOTICE` | Apache-2.0 license and project copyright notice |
@@ -136,7 +180,7 @@ control plane at `127.0.0.1:50001`; all other paths to `127.0.0.1:15000`.
 - This project is licensed under the Apache License 2.0; see the root `LICENSE` file.
 - Copyright 2026 Purple Mountain Laboratories. See `NOTICE` for the project copyright
   notice and third-party attributions.
-- `src-agentgateway/` is derived from upstream AgentGateway v1.4.0 with modifications. See
+- `src-agentgateway/` is derived from upstream Agentgateway v1.4.0 with modifications. See
   `src-agentgateway/LICENSE` and `src-agentgateway/NOTICE` for the original license and the
   modification notice.
 

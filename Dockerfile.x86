@@ -1,4 +1,4 @@
-# ==================== 第一阶段：编译 Rust 后端 ====================
+# ==================== Stage 1: build the Rust backend ====================
 FROM debian:11-slim AS rust-builder
 
 RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list && \
@@ -12,7 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl git ca-certificates pkg-config libssl-dev build-essential xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
-# 配置 Cargo 使用国内镜像源
+# Configure Cargo to use a mirror registry
 RUN mkdir -p ~/.cargo && \
     echo '[source.crates-io]' > ~/.cargo/config.toml && \
     echo 'replace-with = "ustc"' >> ~/.cargo/config.toml && \
@@ -48,7 +48,7 @@ RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
     cd /build/ui && npm ci && npm run build && \
     test -d /build/ui/out && rm -rf /root/.npm
 
-# Injected from the VERSION file by build-agentgw.sh (--build-arg AGW_VERSION=...).
+# Injected from the VERSION file by build-axg.sh (--build-arg AGW_VERSION=...).
 ARG AGW_VERSION=2.0.0
 ENV AGENTGATEWAY_BUILD_buildVersion="${AGW_VERSION}"
 ENV AGENTGATEWAY_BUILD_buildGitRevision="unknown"
@@ -56,7 +56,7 @@ ENV RUSTFLAGS="--cfg tokio_unstable"
 
 RUN cargo build --release --features ui
 
-# ==================== 第二阶段：构建Python依赖 ====================
+# ==================== Stage 2: build Python dependencies ====================
 FROM debian:11-slim AS python-builder
 
 ARG PYPI_TIMEOUT=300
@@ -121,7 +121,7 @@ RUN /usr/local/bin/python3.11 -m ensurepip --upgrade && \
 COPY requirements.x86.txt /tmp/requirements.txt
 
 WORKDIR /tmp
-RUN echo "开始安装 Python 依赖..." && \
+RUN echo "Installing Python dependencies..." && \
     pip3 install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ -r /tmp/requirements.txt && \
     find /usr/local/lib/python3.11/site-packages -name "*.pyc" -delete && \
     find /usr/local/lib/python3.11/site-packages -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true && \
@@ -129,7 +129,7 @@ RUN echo "开始安装 Python 依赖..." && \
     find /usr/local/lib/python3.11/site-packages -name "test" -type d -exec rm -rf {} + 2>/dev/null || true && \
     rm -rf /root/.cache/pip
 
-# ==================== 第三阶段：最终运行镜像 ====================
+# ==================== Stage 3: final runtime image ====================
 FROM debian:11-slim
 
 ARG HTTP_PROXY
@@ -147,7 +147,7 @@ RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list && \
     printf '%s\n' 'deb https://mirrors.aliyun.com/debian-archive/debian-security bullseye-security main' >> /etc/apt/sources.list && \
     rm -rf /var/lib/apt/lists/*
 
-# 安装 Nginx 和其他依赖
+# Install nginx and other dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
 	libssl1.1 \
 	libsqlite3-0 \
@@ -164,25 +164,25 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 	&& apt-get clean \
 	&& rm -rf /var/lib/apt/lists/*
 
-ENV AGENTGW_HOME=/opt/agentgw \
+ENV AXG_HOME=/opt/axg \
     PYTHONUNBUFFERED=1 \
     LD_LIBRARY_PATH=/usr/local/lib \
     PATH=/usr/local/bin:$PATH
 
-# 从 python-builder 复制 Python
+# Copy Python from python-builder
 COPY --from=python-builder /usr/local/bin/python3.11 /usr/local/bin/
 COPY --from=python-builder /usr/local/bin/pip3.11 /usr/local/bin/
 COPY --from=python-builder /usr/local/lib/libpython3.11.so* /usr/local/lib/
 COPY --from=python-builder /usr/local/lib/python3.11 /usr/local/lib/python3.11/
 
-# 从 rust-builder 复制编译好的二进制
+# Copy the compiled binary from rust-builder
 COPY --from=rust-builder /build/target/release/agentgateway /app/lib/agentgateway/agentgateway-linux
 
-# ========== 添加配置文件 ==========
+# ========== Add configuration files ==========
 RUN mkdir -p /app/lib/agentgateway
 COPY docker/config.yaml /app/lib/agentgateway/config.yaml
 
-# ========== 复制 Nginx 配置与前端静态资源 ==========
+# ========== Copy nginx config and frontend static assets ==========
 COPY docker/nginx-default.conf /etc/nginx/sites-enabled/default
 # ui/out is generated in the rust-builder stage (npm run build), not taken
 # from the build context, so the source tree does not need to ship ui/out.
@@ -193,10 +193,10 @@ COPY --from=rust-builder /build/ui/out/ /app/ui/
 # a+rX: readable by everyone, exec bit kept on directories.
 RUN chmod -R a+rX /app/ui
 
-# 测试 Nginx 配置
+# Test the nginx configuration
 RUN nginx -t
 
-# 创建 Nginx 日志目录
+# Create the nginx log directory
 RUN mkdir -p /var/log/nginx && \
     chown -R www-data:www-data /var/log/nginx
 
@@ -249,7 +249,7 @@ ENV http_proxy="" \
     HTTP_PROXY="" \
     HTTPS_PROXY=""
 
-# 只保留实际监听端口（MySQL 3306 / nginx 10001；其余服务走容器内网或 host 网络）
+# Expose only the ports actually listened on (MySQL 3306 / nginx 10001; other services use the container network or host network)
 EXPOSE 3306 10001
 
 ENTRYPOINT ["/entrypoint.sh"]

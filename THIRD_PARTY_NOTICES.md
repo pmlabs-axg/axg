@@ -1,11 +1,11 @@
 # Third-Party Notices
 
-AgentGW bundles or depends on the third-party components listed below. Each
+AXG bundles or depends on the third-party components listed below. Each
 component remains under its own license; the licenses listed here do not alter
 the terms of the Apache License, Version 2.0 that applies to this project (see
 `LICENSE`). Where a component ships its own license text, that text governs.
 
-This file summarizes the components that are distributed in the AgentGW
+This file summarizes the components that are distributed in the AXG
 repository, release package, and container image. It is not an exhaustive
 verbatim copy of every license text; full texts are available from the
 component sources and from the package metadata inside the container image.

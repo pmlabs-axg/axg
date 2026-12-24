@@ -1,34 +1,34 @@
 #!/bin/bash
-# entrypoint.sh - 容器入口脚本
+# entrypoint.sh - container entrypoint
 set -e
 echo "=========================================="
-echo "    智能体网关一体化容器启动"
+echo "    AXG all-in-one container starting"
 echo "=========================================="
-echo "启动时间: $(date)"
+echo "Start time: $(date)"
 echo ""
 export PATH=$PATH:/usr/local/bin
 
-echo "创建系统目录..."
+echo "Creating system directories..."
 mkdir -p /var/log/supervisor /var/run/supervisor
 mkdir -p /app/logs/mcp
 chmod 755 /var/log/supervisor /var/run/supervisor
 chmod 755 /app/logs /app/logs/mcp
-# /app/data：运行期数据目录（config.yaml 的 request_log.db 等）
+# /app/data: runtime data directory (request_log.db and similar from config.yaml)
 mkdir -p /app/data
 
-# 初始化数据库
+# Initialize the database
 /docker-entrypoint-initdb.d/init-db.sh &
-echo "等待MySQL启动..."
+echo "Waiting for MySQL to start..."
 sleep 10
 
-# ==== 启动 supervisor 前的最后配置 ====
-echo "配置 supervisor..."
+# ==== Final configuration before starting supervisor ====
+echo "Configuring supervisor..."
 
-# 确保 socket 目录存在且权限正确
+# Make sure the socket directory exists with the right permissions
 mkdir -p /var/run/supervisor
 chmod 755 /var/run/supervisor
 
-# 删除可能存在的旧 socket 文件
+# Remove any stale socket file
 rm -f /var/run/supervisor.sock
 cat >> /root/.bashrc << 'EOF'
 alias supervisorctl='supervisorctl -c /etc/supervisor/conf.d/supervisord.conf'
@@ -36,9 +36,9 @@ alias sctl='supervisorctl -c /etc/supervisor/conf.d/supervisord.conf'
 alias sstatus='supervisorctl -c /etc/supervisor/conf.d/supervisord.conf status'
 EOF
 
-# 立即生效
+# Apply the aliases immediately
 source /root/.bashrc 2>/dev/null || true
 # ====================================
 
-echo "启动所有服务..."
+echo "Starting all services..."
 exec /usr/bin/supervisord -n -c /etc/supervisor/conf.d/supervisord.conf

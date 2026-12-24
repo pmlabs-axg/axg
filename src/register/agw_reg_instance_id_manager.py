@@ -26,7 +26,7 @@ def check_instance_id_manager_exists():
         WHERE table_schema = %s
         AND table_name = %s
         """
-        cursor.execute(sql, ('agentgw', 'instance_id_manager'))
+        cursor.execute(sql, (DB_CONFIG['database'], 'instance_id_manager'))
     except MySQLError as e:
         logger.info(f"{file_name}: Database operation failed: {e}")
     finally:

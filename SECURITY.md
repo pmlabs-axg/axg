@@ -40,12 +40,12 @@ deployment around them:
 - **Guard webhook bindings.** The PII mask webhook (`50010`) and LLM safety check
   webhook (`50011`) default to `127.0.0.1`; overriding `FLASK_HOST` to a non-loopback
   address exposes them without authentication.
-- **Local secret storage.** `/opt/agentgw/src/init/.env` (mounted at
+- **Local secret storage.** `/opt/axg/src/init/.env` (mounted at
   `/app/src/init/.env`) contains `DB_PASSWORD` in plaintext. Keep the file `600` and
   never commit it to the repository.
 - **Public default DID WBA signing key.** The binary embeds a default secp256k1
   private key (`src-agentgateway/crates/agentgateway/src/protocol_converter/key-1_private.pem`)
-  that the A2A ¡ú ANP converter uses as a fallback when `ANP_DID_PRIVATE_KEY_BASE64`
+  that the A2A â†’ ANP converter uses as a fallback when `ANP_DID_PRIVATE_KEY_BASE64`
   and `ANP_DID_PRIVATE_KEY_PATH` are unset, along with a default `ANP_DID`. This key
   is shipped in the public source tree and must be treated as publicly known. Before
   using A2A/ANP conversion in production, configure a deployment-specific key

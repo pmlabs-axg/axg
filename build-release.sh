@@ -23,7 +23,7 @@ else
     exit 1
 fi
 
-RELEASE_NAME="agentgw-${VERSION}"
+RELEASE_NAME="axg-${VERSION}"
 BUILD_TMP_DIR="${BUILD_TMP_DIR:-${TMPDIR:-/tmp}}"
 RELEASE_TMP_DIR="${BUILD_TMP_DIR}/${RELEASE_NAME}"
 DIST_DIR="dist"
@@ -46,15 +46,15 @@ check_files() {
     log_step "Checking required files..."
     
     # Check image file
-    if [ ! -f "${DIST_DIR}/agentgw-${VERSION}.tar.gz" ]; then
-        log_error "Image file not found: ${DIST_DIR}/agentgw-${VERSION}.tar.gz"
+    if [ ! -f "${DIST_DIR}/axg-${VERSION}.tar.gz" ]; then
+        log_error "Image file not found: ${DIST_DIR}/axg-${VERSION}.tar.gz"
         echo -e "${YELLOW}Please run ./build.sh to build the image first${NC}"
         exit 1
     fi
     
     # Check management script
-    if [ ! -f "agentgw-manager.sh" ]; then
-        log_error "agentgw-manager.sh not found"
+    if [ ! -f "axg-manager.sh" ]; then
+        log_error "axg-manager.sh not found"
         exit 1
     fi
 
@@ -95,14 +95,14 @@ copy_files() {
     log_step "Copying files..."
     
     # Copy management scripts
-    cp agentgw-manager.sh ${RELEASE_TMP_DIR}/
-    chmod +x ${RELEASE_TMP_DIR}/agentgw-manager.sh
+    cp axg-manager.sh ${RELEASE_TMP_DIR}/
+    chmod +x ${RELEASE_TMP_DIR}/axg-manager.sh
    
     # Copy version file
     cp VERSION ${RELEASE_TMP_DIR}/
     
     # Copy Docker image
-    cp ${DIST_DIR}/agentgw-${VERSION}.tar.gz ${RELEASE_TMP_DIR}/
+    cp ${DIST_DIR}/axg-${VERSION}.tar.gz ${RELEASE_TMP_DIR}/
     
     # Copy README
     if [ -f "README.md" ]; then
@@ -164,20 +164,20 @@ show_info() {
     echo "  - MD5: $(cat ${SCRIPT_DIR}/${RELEASE_DIR}/${RELEASE_NAME}.tar.gz.md5 | cut -d' ' -f1)"
     echo ""
     echo "Included files:"
-    echo "  - ${RELEASE_NAME}/agentgw-manager.sh    # Main management script"
+    echo "  - ${RELEASE_NAME}/axg-manager.sh    # Main management script"
     echo "  - ${RELEASE_NAME}/VERSION               # Version file"
-    echo "  - ${RELEASE_NAME}/agentgw-${VERSION}.tar.gz  # Docker image"
+    echo "  - ${RELEASE_NAME}/axg-${VERSION}.tar.gz  # Docker image"
     echo "  - ${RELEASE_NAME}/README.md             # Installation guide"
     echo ""
     echo "Release steps:"
     echo "  1. Upload the release package to the target server"
     echo "  2. tar -xzf ${RELEASE_NAME}.tar.gz"
     echo "  3. cd ${RELEASE_NAME}"
-    echo "  4. sudo bash ./agentgw-manager.sh"
+    echo "  4. sudo bash ./axg-manager.sh"
     echo ""
     echo "Directory structure:"
     echo "  ${DIST_DIR}/                    # Docker image directory"
-    echo "    └── agentgw-${VERSION}.tar.gz"
+    echo "    └── axg-${VERSION}.tar.gz"
     echo ""
     echo "Release package contents:"
     echo "  ${RELEASE_DIR}/                 # Release package directory"
@@ -190,7 +190,7 @@ show_info() {
 main() {
     echo ""
     echo "=================================================="
-    echo "    AgentGW release package builder v${VERSION}"
+    echo "    AXG release package builder v${VERSION}"
     echo "=================================================="
     echo ""
     

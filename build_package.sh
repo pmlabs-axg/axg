@@ -1,6 +1,6 @@
 #!/bin/bash
 ########################################
-# AgentGW build script
+# AXG build script
 ########################################
 
 set -eu
@@ -10,7 +10,7 @@ set -o pipefail
 # 1. Basic configuration
 ########################################
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-AGENTGW_DIR="${SCRIPT_DIR}"
+AXG_DIR="${SCRIPT_DIR}"
 
 ########################################
 # 2. Common variables
@@ -36,20 +36,20 @@ log() {
 }
 
 ########################################
-# 4. Build AgentGW
+# 4. Build AXG
 ########################################
-build_agentgw() {
-    if [ ! -d "${AGENTGW_DIR}" ]; then
-        echo "ERROR: AgentGW source directory not found: ${AGENTGW_DIR}"
+build_axg() {
+    if [ ! -d "${AXG_DIR}" ]; then
+        echo "ERROR: AXG source directory not found: ${AXG_DIR}"
         return 1
     fi
 
-    cd "${AGENTGW_DIR}" || return 1
+    cd "${AXG_DIR}" || return 1
     VERSION=$(cat VERSION)
 
     time ./build.sh || { echo "ERROR: build.sh failed"; return 1; }
 
-    local package="${AGENTGW_DIR}/release/agentgw-${VERSION}.tar.gz"
+    local package="${AXG_DIR}/release/axg-${VERSION}.tar.gz"
     [ ! -f "${package}" ] && { echo "ERROR: Not found: ${package}"; return 1; }
 
     AGENT_PACKAGE="${package}"
@@ -58,29 +58,29 @@ build_agentgw() {
 
 ########################################
 # 5. Build the deliverable archive.
-#    Extracting it yields agentgw-<ver>/, where agentgw-manager.sh is executed.
+#    Extracting it yields axg-<ver>/, where axg-manager.sh is executed.
 ########################################
 package_agent_single() {
     local agent_pkg="$1"
-    local out_name="agentgw-${VERSION}-${BUILD_ARCH}-${DATE_ONLY}.tar.gz"
-    local out_pkg="${AGENTGW_DIR}/release/${out_name}"
+    local out_name="axg-${VERSION}-${BUILD_ARCH}-${DATE_ONLY}.tar.gz"
+    local out_pkg="${AXG_DIR}/release/${out_name}"
 
-    log "Packaging AgentGW release archive"
+    log "Packaging AXG release archive"
 
     [ -f "${agent_pkg}" ] || { echo "ERROR: Not found: ${agent_pkg}"; return 1; }
 
-    # agent_pkg is produced by build-release.sh and already has agentgw-<ver>/ as its
+    # agent_pkg is produced by build-release.sh and already has axg-<ver>/ as its
     # top-level entry. Archive paths do not depend on the file name, so a rename is
     # enough - no need to unpack and re-compress the 1GB image.
     cp -f "${agent_pkg}" "${out_pkg}" || return 1
 
-    # Sanity check: the top-level entry must be the agentgw-<ver>/ directory.
+    # Sanity check: the top-level entry must be the axg-<ver>/ directory.
     local top
     top=$(tar -tzf "${out_pkg}" 2>/dev/null | head -n 1 || true)
     case "${top}" in
-        agentgw-*/) : ;;
+        axg-*/) : ;;
         *)
-            echo "ERROR: deliverable archive top-level entry is not agentgw-<ver>/ (got: ${top:-empty})" >&2
+            echo "ERROR: deliverable archive top-level entry is not axg-<ver>/ (got: ${top:-empty})" >&2
             return 1
             ;;
     esac
@@ -93,12 +93,12 @@ package_agent_single() {
 # 6. Main flow
 ########################################
 main() {
-    log "Building AgentGW"
+    log "Building AXG"
 
-    build_agentgw || exit 1
+    build_axg || exit 1
     package_agent_single "${AGENT_PACKAGE}" || exit 1
 
-    log "AgentGW single archive build completed"
+    log "AXG single archive build completed"
     echo "Artifact path: ${AGENT_PACKAGE}"
 }
 

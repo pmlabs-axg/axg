@@ -68,7 +68,7 @@ echo "=========================================="
 
 echo "[1/2] Building Docker image..."
 STAGE_START=$(now_time)
-./build-agentgw.sh
+./build-axg.sh
 cost_time "Docker image build" $STAGE_START
 
 echo "[2/2] Packaging release..."
@@ -81,7 +81,7 @@ cost_time "Release package build" $STAGE_START
 ########################################
 
 
-PACKAGE="release/agentgw-${VERSION}.tar.gz"
+PACKAGE="release/axg-${VERSION}.tar.gz"
 
 if [ ! -f "$PACKAGE" ]; then
    echo "ERROR: Release package not found: $PACKAGE"

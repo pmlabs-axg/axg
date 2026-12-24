@@ -84,7 +84,7 @@ def init_database(max_attempts: int = 20, interval: int = 3) -> None:
     """Create tables in order; retry a limited number of times while the account is not ready.
 
     init-db.sh runs in the background from the entrypoint, concurrently with this process
-    started by supervisord; the agentgw account may not exist yet. A first auth failure
+    started by supervisord; the axg account may not exist yet. A first auth failure
     used to crash the process (supervisord startretries=3 then FATAL, port 50001 never up).
     """
     for attempt in range(1, max_attempts + 1):

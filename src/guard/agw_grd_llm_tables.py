@@ -42,7 +42,7 @@ def check_guard_model_exists():
         WHERE table_schema = %s
         AND table_name = %s
         """
-        data = ('agentgw', 'guard_model')
+        data = (DB_CONFIG['database'], 'guard_model')
         cursor.execute(sql, data)
 
     # -------------------------- Exception handling --------------------------
@@ -482,7 +482,7 @@ def check_guard_llm_config_exists():
         WHERE table_schema = %s
         AND table_name = %s
         """
-        data = ('agentgw', 'guard_llm_config')
+        data = (DB_CONFIG['database'], 'guard_llm_config')
         cursor.execute(sql, data)
 
     except MySQLError as e:

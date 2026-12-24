@@ -38,7 +38,7 @@ def check_guard_pii_exists():
         WHERE table_schema = %s
         AND table_name = %s
         """
-        data = ('agentgw', 'guard_pii')
+        data = (DB_CONFIG['database'], 'guard_pii')
         cursor.execute(sql, data)
 
     # -------------------------- Exception handling --------------------------

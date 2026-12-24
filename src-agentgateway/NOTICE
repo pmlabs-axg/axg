@@ -152,12 +152,23 @@ Deleted files (10 total)
   - .github/workflows/{cache-e2e,cache-lint,cache-test,debug_cache.yml,
     nightly.yml,pull_request.yml,release.yml}
 
-Note on key material
---------------------
+Note on embedded DID key material
+---------------------------------
 
-crates/agentgateway/src/protocol_converter/key-1_private.pem is embedded
-via include_bytes! and is part of the protocol conversion feature. Verify
-this is test-only key material before distributing.
+crates/agentgateway/src/protocol_converter/key-1_private.pem is the default
+secp256k1 private key embedded into the binary via include_bytes! and used by
+the A2A -> ANP protocol converter to sign outbound DID WBA requests when
+ANP_DID_PRIVATE_KEY_BASE64 and ANP_DID_PRIVATE_KEY_PATH are not set, or when
+no key file exists at the default on-disk locations. It is NOT test-only key
+material: the production conversion path relies on it as the built-in
+fallback key.
+
+Because this file is distributed in the public source tree, the key must be
+treated as publicly known. Do not use the built-in fallback key, or the
+default ANP_DID, for production identities. Deployments that use the A2A/ANP
+conversion feature must provision their own key and DID (for example through
+ANP_DID, ANP_DID_VERIFICATION_METHOD, and ANP_DID_PRIVATE_KEY_BASE64 or
+ANP_DID_PRIVATE_KEY_PATH) before handling production traffic.
 
 License
 -------

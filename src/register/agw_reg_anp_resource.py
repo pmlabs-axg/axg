@@ -37,7 +37,7 @@ def check_anp_resource_exists():
         WHERE table_schema = %s 
         AND table_name = %s
         """
-        data = ('agentgw', 'anp_resource')
+        data = (DB_CONFIG['database'], 'anp_resource')
         cursor.execute(sql, data)
         result = cursor.fetchone()
         if isinstance(result, dict):

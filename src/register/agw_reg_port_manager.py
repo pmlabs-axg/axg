@@ -45,7 +45,7 @@ def check_port_manager_exists():
         WHERE table_schema = %s 
         AND table_name = %s
         """
-        data = ('agentgw', 'port_manager')
+        data = (DB_CONFIG['database'], 'port_manager')
         cursor.execute(sql, data)
     
     # -------------------------- Exception handling --------------------------

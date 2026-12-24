@@ -2,7 +2,7 @@
 import pymysql
 from pymysql import Error
 from typing import Dict, Any, Optional
-from auth.agw_auth_common import API_KEY_AUTH_TYPE, SQL_AGENTGW_GLOBAL_CONFIG
+from auth.agw_auth_common import API_KEY_AUTH_TYPE, SQL_AXG_GLOBAL_CONFIG
 from auth.apikey.agw_auth_apikey import generate_api_key, insert_api_key_to_db, delete_api_key_from_db
 from auth.agw_auth_common import handle_database_error
 from init.agw_init_db import db_config
@@ -57,7 +57,8 @@ def create_sql_database():
         )
         if connection.open:
             cursor = connection.cursor()
-            create_db_sql = f"CREATE DATABASE IF NOT EXISTS agentgw CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci"
+            database_name = db_config()["database"]
+            create_db_sql = f"CREATE DATABASE IF NOT EXISTS {database_name} CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci"
             cursor.execute(create_db_sql)
     
     except Error as e:
@@ -74,7 +75,7 @@ def create_sql_table(
     table_name: str,
     charset: str = "utf8mb4"
 ):
-    database_name = "agentgw"
+    database_name = db_config()["database"]
     # Validate that TABLE_SQL_MAP contains a valid template.
     if table_name not in TABLE_SQL_MAP:
         raise ValueError(f"undefined database table:{table_name}")
@@ -101,7 +102,7 @@ def query_token_from_db(
 ) -> Dict[str, Any]:  
     try:
         # 1. Database connection (context manager).
-        with pymysql.connect(**SQL_AGENTGW_GLOBAL_CONFIG) as connection:
+        with pymysql.connect(**SQL_AXG_GLOBAL_CONFIG) as connection:
             with connection.cursor(pymysql.cursors.DictCursor) as cursor:
                 # 2. Core query: fetch all columns for the token.
                 query_sql = """

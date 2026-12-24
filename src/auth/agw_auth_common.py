@@ -7,7 +7,7 @@ API_KEY_AUTH_TYPE = "APIKey"
 
 from init.agw_init_db import db_config
 
-SQL_AGENTGW_GLOBAL_CONFIG = db_config(autocommit=None)
+SQL_AXG_GLOBAL_CONFIG = db_config(autocommit=None)
 def handle_database_error(e: Exception) -> Dict[str, Any]:
     """Unified database exception handler."""
     error_code = getattr(e, 'args', [None])[0]

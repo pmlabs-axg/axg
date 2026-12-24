@@ -38,7 +38,7 @@ def check_mcp_resource_exists():
         WHERE table_schema = %s 
         AND table_name = %s
         """
-        data = ('agentgw', 'mcp_resource')
+        data = (DB_CONFIG['database'], 'mcp_resource')
         cursor.execute(sql, data)
 
     # -------------------------- Exception handling --------------------------

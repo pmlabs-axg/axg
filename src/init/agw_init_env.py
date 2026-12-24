@@ -16,7 +16,7 @@ ENV_FILE = Path(__file__).resolve().parent / ".env"
 GW_NODE_ADDR = "fd00::100"
 
 # Single source of truth for gateway .env keys and defaults.
-# Keep in sync with .env.example and agentgw-manager.sh.
+# Keep in sync with .env.example and axg-manager.sh.
 DEFAULTS = {
     "AGENTGATEWAY_HOST": "",        # empty: configure later in /ui/
     "MCP_AGENT_PORT": "3000",
