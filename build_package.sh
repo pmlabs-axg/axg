@@ -85,6 +85,11 @@ package_agent_single() {
             ;;
     esac
 
+    # Remove the intermediate package (and its md5) so only the final
+    # deliverable remains in release/, avoiding confusion between two identical archives.
+    rm -f "${agent_pkg}" "${agent_pkg}.md5"
+    (cd "${AXG_DIR}/release" && md5sum "${out_name}" > "${out_name}.md5")
+
     AGENT_PACKAGE="${out_pkg}"
     return 0
 }

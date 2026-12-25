@@ -103,8 +103,10 @@ Main processes and ports inside the container:
 ```
 
 `build_package.sh` runs `build.sh` (which runs `build-axg.sh` and
-`build-release.sh`) and then packages `release/axg-<version>.tar.gz` into
-the deliverable archive. The archive can also be built step by step:
+`build-release.sh`), then copies and renames the intermediate package to the
+deliverable archive and removes the intermediate one, so `release/` ends up with
+only the architecture- and date-stamped archive plus its `.md5` checksum. The
+archive can also be built step by step:
 
 ```bash
 ./build-axg.sh   # Build the Docker image -> dist/axg-<version>.tar.gz
@@ -112,8 +114,10 @@ the deliverable archive. The archive can also be built step by step:
 ./build.sh           # build-axg.sh + build-release.sh
 ```
 
-The frontend is compiled during image build; running `npm` manually is not required.
-The version is read from the `VERSION` file at the repository root.
+Running `./build-release.sh` alone leaves the intermediate `release/axg-<version>.tar.gz` in
+place; cleanup only happens in `build_package.sh`. The frontend is compiled during image build;
+running `npm` manually is not required. The version is read from the `VERSION` file at the
+repository root.
 
 ### Deploy
 

@@ -99,7 +99,8 @@ Python 控制平面、Web 控制台、Agent 注册与拓扑、API Key 管理以�
 ```
 
 `build_package.sh` 会调用 `build.sh`（其内部依次调用 `build-axg.sh` 和
-`build-release.sh`），再将 `release/axg-<version>.tar.gz` 打包为交付归档。也可以分步构建：
+`build-release.sh`），再将中间包复制改名为交付归档并删除中间包，因此 `release/` 下最终只保留
+带架构与日期的交付包及其 `.md5` 校验文件。也可以分步构建：
 
 ```bash
 ./build-axg.sh   # 构建 Docker 镜像 -> dist/axg-<version>.tar.gz
@@ -107,7 +108,9 @@ Python 控制平面、Web 控制台、Agent 注册与拓扑、API Key 管理以�
 ./build.sh           # build-axg.sh + build-release.sh
 ```
 
-前端在镜像构建时编译，无需手动执行 `npm`。版本号从仓库根目录的 `VERSION` 文件读取。
+单独执行 `./build-release.sh` 会保留中间包 `release/axg-<version>.tar.gz`；清理中间包只在
+`build_package.sh` 中进行。前端在镜像构建时编译，无需手动执行 `npm`。版本号从仓库根目录的
+`VERSION` 文件读取。
 
 ### 部署
 
