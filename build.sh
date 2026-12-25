@@ -74,7 +74,7 @@ cost_time "Docker image build" $STAGE_START
 echo "[2/2] Packaging release..."
 STAGE_START=$(now_time)
 ./build-release.sh
-cost_time "Release package build" $STAGE_START
+cost_time "Intermediate package build" $STAGE_START
 
 ########################################
 # Final check
@@ -84,12 +84,12 @@ cost_time "Release package build" $STAGE_START
 PACKAGE="release/axg-${VERSION}.tar.gz"
 
 if [ ! -f "$PACKAGE" ]; then
-   echo "ERROR: Release package not found: $PACKAGE"
+   echo "ERROR: Intermediate package not found: $PACKAGE"
    exit 1
 fi
 
 echo ""
-echo "Release package: $PACKAGE"
+echo "Intermediate package: $PACKAGE"
 ls -lh "$PACKAGE"
 
 TOTAL_END=$(now_time)

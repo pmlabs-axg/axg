@@ -103,6 +103,25 @@ main() {
     build_axg || exit 1
     package_agent_single "${AGENT_PACKAGE}" || exit 1
 
+    local out_name
+    out_name="$(basename "${AGENT_PACKAGE}")"
+
+    echo ""
+    echo "=================================================="
+    echo "    Release package build completed"
+    echo "=================================================="
+    echo "Release package info:"
+    echo "  - Version: ${VERSION}"
+    echo "  - File: release/${out_name}"
+    echo "  - Size: $(du -h "${AGENT_PACKAGE}" | cut -f1)"
+    echo "  - MD5: $(cut -d' ' -f1 "${AGENT_PACKAGE}.md5")"
+    echo ""
+    echo "Release steps:"
+    echo "  1. Upload release/${out_name} to the target server"
+    echo "  2. tar -xzf ${out_name}"
+    echo "  3. cd axg-${VERSION}"
+    echo "  4. sudo bash ./axg-manager.sh"
+    echo "=================================================="
     log "AXG single archive build completed"
     echo "Artifact path: ${AGENT_PACKAGE}"
 }
