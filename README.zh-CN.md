@@ -42,9 +42,13 @@ Python 控制平面、Web 控制台、Agent 注册与拓扑、API Key 管理以�
   <img src="docs/images/console.png" alt="AXG Web 控制台" width="900">
 </p>
 
+<p align="center">
+  <img src="docs/images/topology.png" alt="AXG 拓扑视图" width="900">
+</p>
+
 ## 智能体注册示意
 
-在 Web 控制台进入 **智能体管理 → 智能体配置**，点击 **注册智能体**，即可将 MCP、A2A 或 ANP 智能体注册到网关：
+在 Web 控制台进入 **智能体 → 智能体管理**，点击 **注册智能体**，即可将 MCP、A2A 或 ANP 智能体注册到网关：
 
 <p align="center">
   <img src="docs/images/register.png" alt="注册智能体" width="900">

@@ -1,133 +1,141 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 560" width="1040" height="560" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 620" width="1280" height="620" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
   <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
-    </marker>
-    <marker id="arrowdash" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/>
-    </marker>
-    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
-      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/>
+    <linearGradient id="titleGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#60a5fa"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+    <linearGradient id="accentBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="lineGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.18"/>
+      <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.25"/>
+    </linearGradient>
+    <radialGradient id="bgGlow" cx="50%" cy="46%" r="62%">
+      <stop offset="0%" stop-color="#102d57"/>
+      <stop offset="100%" stop-color="#06142b"/>
+    </radialGradient>
+    <linearGradient id="coreGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0e274d"/>
+      <stop offset="100%" stop-color="#0a1c38"/>
+    </linearGradient>
+    <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
   </defs>
 
-  <rect width="1040" height="560" fill="#ffffff"/>
+  <!-- Outer frame -->
+  <rect x="14" y="14" width="1252" height="592" rx="26" fill="url(#bgGlow)" stroke="#2f81f7" stroke-opacity="0.5" stroke-width="1.5"/>
+  <rect x="22" y="22" width="1236" height="576" rx="22" fill="none" stroke="#2f81f7" stroke-opacity="0.12" stroke-width="1"/>
 
-  <!-- Clients / Agents -->
-  <g filter="url(#shadow)">
-    <rect x="26" y="238" width="154" height="96" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
-    <rect x="26" y="238" width="154" height="8" rx="4" fill="#0ea5e9"/>
-  </g>
-  <text x="103" y="280" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Clients / Agents</text>
-  <text x="103" y="303" text-anchor="middle" font-size="12" fill="#64748b">MCP · A2A · ANP</text>
+  <!-- Column labels -->
+  <text x="180" y="76" text-anchor="middle" font-size="13" letter-spacing="4" font-weight="700" fill="#8fb8e0">CLIENTS</text>
+  <text x="640" y="76" text-anchor="middle" font-size="13" letter-spacing="4" font-weight="700" fill="#8fb8e0">AXG CORE</text>
+  <text x="1100" y="76" text-anchor="middle" font-size="13" letter-spacing="4" font-weight="700" fill="#8fb8e0">BACKENDS</text>
+  <rect x="140" y="86" width="80" height="2" rx="1" fill="#38bdf8" fill-opacity="0.35"/>
+  <rect x="1060" y="86" width="80" height="2" rx="1" fill="#38bdf8" fill-opacity="0.35"/>
 
-  <!-- AXG container dashed group -->
-  <rect x="224" y="34" width="572" height="492" rx="20" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="9 7"/>
+  <!-- ========== CONNECTION CURVES (behind boxes, mirrored fan) ========== -->
+  <!-- Left clients -> AXG core -->
+  <path d="M 290 260 C 322 260, 322 340, 350 340" fill="none" stroke="#38bdf8" stroke-opacity="0.75" stroke-width="2"/>
+  <path d="M 290 340 C 314 340, 326 340, 350 340" fill="none" stroke="#38bdf8" stroke-opacity="0.75" stroke-width="2"/>
+  <path d="M 290 420 C 322 420, 322 340, 350 340" fill="none" stroke="#38bdf8" stroke-opacity="0.75" stroke-width="2"/>
+  <!-- AXG core -> right backends -->
+  <path d="M 930 340 C 958 340, 958 220, 990 220" fill="none" stroke="#38bdf8" stroke-opacity="0.75" stroke-width="2"/>
+  <path d="M 930 340 C 958 340, 958 300, 990 300" fill="none" stroke="#38bdf8" stroke-opacity="0.75" stroke-width="2"/>
+  <path d="M 930 340 C 958 340, 958 380, 990 380" fill="none" stroke="#38bdf8" stroke-opacity="0.75" stroke-width="2"/>
+  <path d="M 930 340 C 958 340, 958 460, 990 460" fill="none" stroke="#38bdf8" stroke-opacity="0.75" stroke-width="2"/>
+  <!-- Convergence nodes -->
+  <circle cx="350" cy="340" r="3" fill="#38bdf8"/>
+  <circle cx="930" cy="340" r="3" fill="#38bdf8"/>
+
+  <!-- A2A ingress -> protocol conversion -->
+  <path d="M 640 274 L 640 290" fill="none" stroke="#38bdf8" stroke-width="2.6" filter="url(#softGlow)" marker-end="url(#arrow)"/>
+
+  <!-- ========== LEFT: CLIENTS (vertically centered) ========== -->
   <g>
-    <rect x="246" y="20" width="286" height="30" rx="15" fill="#0ea5e9"/>
-    <text x="389" y="40" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">AXG · Single Docker Container</text>
+    <rect x="70" y="232" width="220" height="56" rx="13" fill="#11305c" stroke="#3b9eff" stroke-width="1.8"/>
+    <text x="180" y="265" text-anchor="middle" font-size="14.5" font-weight="700" fill="#e8f4ff">MCP Agent</text>
+  </g>
+  <g>
+    <rect x="70" y="312" width="220" height="56" rx="13" fill="#11305c" stroke="#3b9eff" stroke-width="1.8"/>
+    <text x="180" y="345" text-anchor="middle" font-size="14.5" font-weight="700" fill="#e8f4ff">A2A Agent</text>
+  </g>
+  <g>
+    <rect x="70" y="392" width="220" height="56" rx="13" fill="#11305c" stroke="#3b9eff" stroke-width="1.8"/>
+    <text x="180" y="425" text-anchor="middle" font-size="14.5" font-weight="700" fill="#e8f4ff">ANP Agent</text>
   </g>
 
-  <!-- nginx -->
-  <g filter="url(#shadow)">
-    <rect x="262" y="86" width="496" height="72" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
-    <rect x="278" y="102" width="40" height="40" rx="9" fill="#22c55e"/>
-    <text x="298" y="128" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">NG</text>
+  <!-- ========== CENTER: AXG ========== -->
+  <rect x="350" y="110" width="580" height="460" rx="22" fill="url(#coreGrad)" stroke="#2b639e" stroke-width="1.6"/>
+  <rect x="470" y="110" width="340" height="2" rx="1" fill="url(#accentBar)"/>
+
+  <text x="640" y="170" text-anchor="middle" font-size="38" font-weight="800" letter-spacing="3" fill="url(#titleGrad)">AXG</text>
+  <text x="640" y="196" text-anchor="middle" font-size="12.5" letter-spacing="0.8" fill="#8fb8e0">Single-Container AI Agent Platform</text>
+
+  <!-- Protocol access row -->
+  <g>
+    <rect x="372" y="224" width="168" height="50" rx="11" fill="#11305c" stroke="#3b9eff" stroke-width="1.8"/>
+    <text x="456" y="254" text-anchor="middle" font-size="14" font-weight="700" fill="#e8f4ff">MCP Access</text>
   </g>
-  <text x="334" y="118" font-size="15" font-weight="700" fill="#0f172a">nginx</text>
-  <text x="388" y="118" font-size="12" fill="#64748b">:10001</text>
-  <text x="334" y="140" font-size="12" fill="#64748b">Web UI (/ui/) + reverse proxy</text>
-
-  <!-- agentgateway -->
-  <g filter="url(#shadow)">
-    <rect x="262" y="206" width="234" height="112" rx="12" fill="#ffffff" stroke="#0ea5e9" stroke-width="2.5"/>
-    <rect x="278" y="222" width="40" height="40" rx="9" fill="#0ea5e9"/>
-    <text x="298" y="248" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">AG</text>
+  <g>
+    <rect x="556" y="224" width="168" height="50" rx="11" fill="#11305c" stroke="#3b9eff" stroke-width="1.8"/>
+    <text x="640" y="254" text-anchor="middle" font-size="14" font-weight="700" fill="#e8f4ff">A2A Access</text>
   </g>
-  <text x="334" y="238" font-size="15" font-weight="700" fill="#0f172a">agentgateway</text>
-  <text x="334" y="258" font-size="12" fill="#0ea5e9" font-weight="600">Rust data plane</text>
-  <text x="278" y="286" font-size="11.5" fill="#64748b">MCP / A2A / ANP conversion</text>
-  <text x="278" y="303" font-size="11.5" fill="#64748b">LLM routing · policies</text>
-
-  <!-- register -->
-  <g filter="url(#shadow)">
-    <rect x="524" y="206" width="234" height="112" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
-    <rect x="540" y="222" width="40" height="40" rx="9" fill="#8b5cf6"/>
-    <text x="560" y="248" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">PY</text>
+  <g>
+    <rect x="740" y="224" width="168" height="50" rx="11" fill="#11305c" stroke="#3b9eff" stroke-width="1.8"/>
+    <text x="824" y="254" text-anchor="middle" font-size="14" font-weight="700" fill="#e8f4ff">ANP Access</text>
   </g>
-  <text x="596" y="238" font-size="15" font-weight="700" fill="#0f172a">register</text>
-  <text x="596" y="258" font-size="12" fill="#8b5cf6" font-weight="600">Python control plane</text>
-  <text x="540" y="286" font-size="11.5" fill="#64748b">Agent / MCP / API key mgmt</text>
-  <text x="540" y="303" font-size="11.5" fill="#64748b">topology · config sync</text>
 
-  <!-- guard -->
-  <g filter="url(#shadow)">
-    <rect x="262" y="386" width="152" height="92" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
-    <rect x="276" y="400" width="34" height="34" rx="8" fill="#f59e0b"/>
-    <text x="293" y="422" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">PI</text>
+  <!-- Protocol conversion bar -->
+  <g>
+    <rect x="372" y="292" width="536" height="40" rx="11" fill="#11305c" stroke="#3b9eff" stroke-width="1.8"/>
+    <text x="640" y="317" text-anchor="middle" font-size="13" font-weight="700" fill="#e8f4ff">Protocol Conversion</text>
   </g>
-  <text x="276" y="456" font-size="13" font-weight="700" fill="#0f172a">guard</text>
-  <text x="276" y="472" font-size="11" fill="#64748b">PII mask</text>
 
-  <!-- llm-safety -->
-  <g filter="url(#shadow)">
-    <rect x="430" y="386" width="162" height="92" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
-    <rect x="444" y="400" width="34" height="34" rx="8" fill="#ef4444"/>
-    <text x="461" y="422" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">LS</text>
+  <!-- Registration & Management (core, highlighted) -->
+  <g filter="url(#softGlow)">
+    <rect x="372" y="350" width="536" height="60" rx="12" fill="#123b73" stroke="#38bdf8" stroke-width="2"/>
   </g>
-  <text x="444" y="456" font-size="13" font-weight="700" fill="#0f172a">llm-safety</text>
-  <text x="444" y="472" font-size="11" fill="#64748b">LLM check</text>
+  <text x="640" y="377" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Agent Registration &amp; Management</text>
+  <text x="640" y="397" text-anchor="middle" font-size="11.5" fill="#b8dcff">Register · Topology · API Key · Agent Card</text>
 
-  <!-- mariadb -->
-  <g filter="url(#shadow)">
-    <rect x="608" y="386" width="150" height="92" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
-    <rect x="622" y="400" width="34" height="34" rx="8" fill="#3b82f6"/>
-    <text x="639" y="422" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">DB</text>
+  <!-- Security & Guardrails (core, highlighted) -->
+  <g filter="url(#softGlow)">
+    <rect x="372" y="428" width="536" height="60" rx="12" fill="#123b73" stroke="#38bdf8" stroke-width="2"/>
   </g>
-  <text x="622" y="456" font-size="13" font-weight="700" fill="#0f172a">mariadb</text>
-  <text x="622" y="472" font-size="11" fill="#64748b">database</text>
+  <text x="640" y="455" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Security &amp; Guardrails</text>
+  <text x="640" y="475" text-anchor="middle" font-size="11.5" fill="#b8dcff">PII Masking · LLM Input/Output Safety · Auth</text>
 
-  <!-- External backends -->
-  <g filter="url(#shadow)">
-    <rect x="838" y="176" width="176" height="228" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
-    <rect x="838" y="176" width="176" height="8" rx="4" fill="#06b6d4"/>
+  <!-- Console / Data Store / Observability bar -->
+  <g>
+    <rect x="372" y="506" width="536" height="40" rx="11" fill="#11305c" stroke="#3b9eff" stroke-width="1.8"/>
+    <text x="640" y="531" text-anchor="middle" font-size="12.5" font-weight="700" fill="#e8f4ff">Web Console · Data Store · Observability</text>
   </g>
-  <text x="926" y="212" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Upstream Services</text>
-  <rect x="854" y="230" width="144" height="40" rx="8" fill="#f0f9ff" stroke="#bae6fd"/>
-  <text x="926" y="255" text-anchor="middle" font-size="12" fill="#0369a1">LLM Models</text>
-  <rect x="854" y="280" width="144" height="40" rx="8" fill="#f0f9ff" stroke="#bae6fd"/>
-  <text x="926" y="305" text-anchor="middle" font-size="12" fill="#0369a1">MCP Tools</text>
-  <rect x="854" y="330" width="144" height="40" rx="8" fill="#f0f9ff" stroke="#bae6fd"/>
-  <text x="926" y="355" text-anchor="middle" font-size="12" fill="#0369a1">Remote Agents</text>
 
-  <!-- Arrows -->
-  <!-- Clients -> nginx -->
-  <path d="M 180 270 L 208 270 L 208 122 L 258 122" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
-  <!-- nginx -> agentgateway -->
-  <path d="M 360 158 L 360 202" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
-  <text x="368" y="185" font-size="10.5" fill="#475569">/, /api/</text>
-  <!-- nginx -> register -->
-  <path d="M 640 158 L 640 202" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
-  <text x="648" y="185" font-size="10.5" fill="#475569">/agent-api/, /guard/</text>
-  <!-- agentgateway -> guard (dashed) -->
-  <path d="M 320 318 L 320 382" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrowdash)"/>
-  <text x="328" y="354" font-size="10" fill="#94a3b8">webhook</text>
-  <!-- agentgateway -> llm-safety (dashed) -->
-  <path d="M 440 318 L 440 352 L 500 352 L 500 382" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrowdash)"/>
-  <text x="448" y="345" font-size="10" fill="#94a3b8">webhook</text>
-  <!-- register -> mariadb -->
-  <path d="M 683 318 L 683 382" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
-  <text x="691" y="354" font-size="10" fill="#475569">SQL</text>
-  <!-- register -> agentgateway (dashed) -->
-  <path d="M 524 262 L 500 262" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrowdash)"/>
-  <!-- agentgateway -> Upstream -->
-  <path d="M 496 232 L 512 232 L 512 176 L 814 176 L 814 262 L 834 262" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
-
-  <!-- Legend -->
-  <g transform="translate(26, 494)">
-    <line x1="0" y1="10" x2="34" y2="10" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
-    <text x="42" y="14" font-size="11" fill="#475569">Request traffic</text>
-    <line x1="170" y1="10" x2="204" y2="10" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrowdash)"/>
-    <text x="212" y="14" font-size="11" fill="#94a3b8">Guardrail webhook / config sync</text>
+  <!-- ========== RIGHT: BACKENDS (vertically centered) ========== -->
+  <g>
+    <rect x="990" y="192" width="220" height="56" rx="13" fill="#11305c" stroke="#3b9eff" stroke-width="1.8"/>
+    <text x="1100" y="225" text-anchor="middle" font-size="14.5" font-weight="700" fill="#e8f4ff">LLM Providers</text>
+  </g>
+  <g>
+    <rect x="990" y="272" width="220" height="56" rx="13" fill="#11305c" stroke="#3b9eff" stroke-width="1.8"/>
+    <text x="1100" y="305" text-anchor="middle" font-size="14.5" font-weight="700" fill="#e8f4ff">MCP Agents</text>
+  </g>
+  <g>
+    <rect x="990" y="352" width="220" height="56" rx="13" fill="#11305c" stroke="#3b9eff" stroke-width="1.8"/>
+    <text x="1100" y="385" text-anchor="middle" font-size="14.5" font-weight="700" fill="#e8f4ff">A2A Agents</text>
+  </g>
+  <g>
+    <rect x="990" y="432" width="220" height="56" rx="13" fill="#11305c" stroke="#3b9eff" stroke-width="1.8"/>
+    <text x="1100" y="465" text-anchor="middle" font-size="14.5" font-weight="700" fill="#e8f4ff">ANP Agents</text>
   </g>
 </svg>

@@ -43,9 +43,13 @@ console, agent registration and topology, API key management, and security guard
   <img src="docs/images/console.png" alt="AXG Web Console" width="900">
 </p>
 
+<p align="center">
+  <img src="docs/images/topology.png" alt="AXG Topology View" width="900">
+</p>
+
 ## Register an Agent
 
-In the web console, go to **Agent Management → Agent Configuration** and click **Register Agent** to
+In the web console, go to **Agents → Agent Management** and click **Register Agent** to
 register an MCP, A2A, or ANP agent with the gateway:
 
 <p align="center">
